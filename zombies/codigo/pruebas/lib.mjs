@@ -1,0 +1,4 @@
+import {chromium} from 'playwright';import http from 'http';import fs from 'fs';
+export async function go(port){const T={html:'text/html',js:'text/javascript',json:'application/json',jpg:'image/jpeg'};http.createServer((q,r)=>{let u=q.url.split('?')[0];if(u.endsWith('/'))u+='index.html';fs.readFile('dist'+u,(e,d)=>{e?r.statusCode=404:r.setHeader('content-type',T[u.split('.').pop()]||'application/octet-stream');r.end(d)})}).listen(port);
+return chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']})}
+export const watch=p=>{p.on('pageerror',e=>console.log('ERR',e.stack.slice(0,700)));p.on('console',m=>m.type()==='error'&&!/404/.test(m.text())&&console.log(m.text().slice(0,900)))};

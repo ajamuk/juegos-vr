@@ -1,1 +1,1 @@
-{"name":"carretera-z","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"three":"0.188.0","esbuild":"*"}}
+{"name":"carretera-z","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"three":"0.188.0"},"devDependencies":{"esbuild":"0.28.2"}}
