@@ -18,6 +18,10 @@ Las versiones recortadas que hay en esta carpeta se comparten con la misma licen
 | `tiro_*`, `abrir*`, `cerrar*`, `cartucho*`, `cargar*`, `corredera*`, `seco` | The Free Firearm Sound Library, de Ben Jaszczak y colaboradores (CC0) |
 | `gaviota*` | [Gull 1](https://commons.wikimedia.org/wiki/File:Gull_1.ogg), de avphillips (dominio público) |
 | `ganso*` | [Geese Honking (distant)](https://commons.wikimedia.org/wiki/File:Geese_Honking_(distant).ogg), U.S. Fish and Wildlife Service (dominio público) |
-| `trueno*`, `explosion*`, `chapuzon*`, `salpica*`, `orilla`, `moneda*`, `olla*`, tambores | Colecciones CC0 de [free-sfx-library](https://github.com/robj1925/free-sfx-library), entre ellas Kenney y VCSL |
+| `trueno*`, `explosion*`, `chapuzon*`, `salpica*`, `orilla`, `moneda*`, `olla*` | Colecciones CC0 de [free-sfx-library](https://github.com/robj1925/free-sfx-library), entre ellas Kenney y VCSL |
+
+## Banda sonora
+
+La música (`mus_*`) es original, compuesta para este juego. Está tocada nota a nota con grabaciones de instrumentos de [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) y [VCSL](https://github.com/sgossner/VCSL), de Versilian Studios y Sam Gossner (CC0). El programa que la genera está en `patos/src/musica/`.
 
 El viento, el carrizo, los aleteos, los grillos y las melodías están hechos para este juego.
