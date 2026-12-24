@@ -11,10 +11,10 @@ p{margin:0;max-width:60ch}.b{display:flex;flex-wrap:wrap;gap:12px}
 button{font:700 20px system-ui;padding:16px 28px;border:0;border-radius:6px;background:#c8321f;color:#fff;cursor:pointer}
 button.s{background:#f6ead8;color:#1d1418}button:disabled{background:#54464a;color:#c9bcb8;cursor:default}button:focus-visible{outline:3px solid #fff}
 #carga{width:min(420px,80vw);height:8px;background:#46363a}#carga[hidden]{display:none}#bar{height:100%;width:0;background:#c8321f}
-small{color:#b7a79f;font-size:14px}
+summary{cursor:pointer;color:#b7a79f;font-size:14px}details[open]{max-height:30vh;overflow:auto}small{color:#b7a79f;font-size:14px}
 #av{font-size:16px;color:#ffd08a}
 </style></head><body>
 <div id="ini"><h1>Carretera Z</h1><p>Getafe está lleno de zombies y vas en la caja de una camioneta. Tienes tres vidas para llegar al refugio. Contiene sangre y violencia.</p><div id="carga"><div id="bar"></div></div>
 <div class="b"><button id="vr" disabled>Cargando…</button><button id="pc" class="s" disabled>Jugar sin gafas</button></div>
-<p id="av" role="status"></p><small>Cuerpos hechos con la malla de MakeHuman (dominio público, CC0). Calles y edificios de Getafe: © colaboradores de OpenStreetMap (ODbL) y Overture Maps. Rótulos de tiendas inventados. Mano: WebXR Input Profiles (licencia MIT). Texturas y cielo de la calle Madrid: Poly Haven (CC0).</small></div>
+<p id="av" role="status"></p><details><summary>Créditos y licencias</summary><small>Cuerpos hechos con la malla de MakeHuman (dominio público, CC0). Calles y edificios de Getafe: © colaboradores de OpenStreetMap (ODbL) y Overture Maps. Rótulos de tiendas inventados. Mano: WebXR Input Profiles (licencia MIT). Texturas y cielo de la calle Madrid: Poly Haven (CC0). Sonidos de dominio público (CC0): disparos y mecánica de The Free Firearm Sound Library (Ben Jaszczak y equipo); voces de artisticdude, Darsycho y rubberduck; efectos de Kenney, Warfork, garsipal, Karoryfer, psychhead_, Wyzowl y lavender.pet.</small></details></div>
 <script type="module" src="juego.js"></script></body></html>
