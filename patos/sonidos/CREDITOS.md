@@ -1,0 +1,23 @@
+# Sonidos de Marjal al vuelo
+
+Todas las grabaciones están recortadas, limpiadas de ruido, mezcladas e igualadas de volumen para el juego.
+
+## Grabaciones que piden citar al autor
+
+| Archivos | Original | Autor | Licencia |
+|---|---|---|---|
+| `pato*.ogg` | [Anas platyrhynchos, XC112828](https://commons.wikimedia.org/wiki/File:Anas_platyrhynchos_-_Mallard_XC112828.mp3) | Jonathon Jongsma | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| `rana*.ogg` | [Marsh frog (Pelophylax ridibundus) call](https://commons.wikimedia.org/wiki/File:Marsh_frog_(Pelophylax_ridibundus)_call.ogg) | Llivermore | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+
+Las versiones recortadas que hay en esta carpeta se comparten con la misma licencia que su original.
+
+## Dominio público y CC0
+
+| Archivos | Origen |
+|---|---|
+| `tiro_*`, `abrir*`, `cerrar*`, `cartucho*`, `cargar*`, `corredera*`, `seco` | The Free Firearm Sound Library, de Ben Jaszczak y colaboradores (CC0) |
+| `gaviota*` | [Gull 1](https://commons.wikimedia.org/wiki/File:Gull_1.ogg), de avphillips (dominio público) |
+| `ganso*` | [Geese Honking (distant)](https://commons.wikimedia.org/wiki/File:Geese_Honking_(distant).ogg), U.S. Fish and Wildlife Service (dominio público) |
+| `trueno*`, `explosion*`, `chapuzon*`, `salpica*`, `orilla`, `moneda*`, `olla*`, tambores | Colecciones CC0 de [free-sfx-library](https://github.com/robj1925/free-sfx-library), entre ellas Kenney y VCSL |
+
+El viento, el carrizo, los aleteos, los grillos y las melodías están hechos para este juego.

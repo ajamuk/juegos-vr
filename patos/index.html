@@ -654,7 +654,7 @@ function initAudio(e) {
   }
   acT = 0; acC = -1;
   const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-  AC = new C(); const cp = AC.createDynamicsCompressor(); cp.connect(AC.destination); OUT = AC.createGain(); OUT.gain.value = sound ? .9 : 0; OUT.connect(cp);
+  AC = new C(); const cp = AC.createDynamicsCompressor(); cp.connect(AC.destination); OUT = AC.createGain(); OUT.gain.value = sound ? .9 : 0; OUT.connect(cp); mesa();
   const sr = AC.sampleRate; noiseB = AC.createBuffer(1, sr * 2, sr); const d = noiseB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const ir = AC.createBuffer(2, sr * 2.6, sr); for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); let l = 0; for (let i = 0; i < x.length; i++) { const t = i / sr; l += ((Math.random() * 2 - 1) - l) * lerp(.5, .06, Math.min(t / 1.8, 1)); x[i] = l * Math.exp(-t * 2.3) * (1 + 1.6 * Math.exp(-(((t - .34 - c * .05) / .03) ** 2)) + 1.1 * Math.exp(-(((t - .72 + c * .06) / .05) ** 2))); } }
   REV = AC.createConvolver(); REV.buffer = ir; REV.connect(OUT);
@@ -698,7 +698,98 @@ const S = {
   bad() { const t = AC.currentTime; tn(t, .5, 'triangle', 220, 150, .22, .3); },
   chirp() { const t = AC.currentTime, f = rnd(2400, 4200), n = 2 + rnd(4) | 0; for (let i = 0; i < n; i++) tn(t + i * .11, .07, 'sine', f * rnd(.95, 1.1), f * rnd(.8, 1.2), .018, .9); }
 };
-const snd = (k, ...a) => { if (AC && AC.state === 'running' && sound) try { S[k](...a); } catch (e) { } };
+/* ---------- Sonido con grabaciones y posición ----------
+   Cada sonido es un archivo de la carpeta sonidos/. Si alguno no llega a cargarse suena el de siempre, hecho con osciladores.
+   Lo que ocurre en el paisaje sale de su sitio (HRTF): se oye por dónde viene un ave aunque no la mires, llega más apagado
+   cuanto más lejos está y con el retraso real del sonido en el aire. */
+const TOMAS = {"abrir":2,"alas_grande":1,"alas_pato":1,"alas_silbo":1,"baron":1,"cargar":4,"carrizo":1,"cartucho":3,"cerrar":2,"chapuzon":4,"corredera":2,"explosion":2,"fallo":1,"frenesi":1,"ganso":5,"gaviota":6,"grillos":1,"impacto":3,"inicio":1,"logro":1,"moneda":4,"nota":1,"olla":2,"orilla":1,"pato":5,"perfecta":1,"premio":1,"rana":5,"salpica":3,"seco":1,"superada":1,"tic":1,"tiro_dob":4,"tiro_lar":4,"tiro_rep":4,"tiro_tra":2,"trueno":3,"ui_ok":1,"ui_pasa":1,"viento":1};
+const crudo = {}, buf = {}, ult = {}, vivas = new Set(); let BUS = null, LENTO = null, ambV = {}, coroT = 3, calla = 0, avesV = new Map(), lazo = {};
+const ficha = Object.entries(TOMAS).flatMap(([k, n]) => n === 1 ? [k] : Array.from({ length: n }, (_, i) => k + (i + 1)));
+if (location.protocol !== 'file:') for (const f of ficha) fetch('sonidos/' + f + '.ogg').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => { crudo[f] = b; abre(f); }).catch(() => { });
+function abre(f) { if (AC && crudo[f] && !buf[f]) { const b = crudo[f]; delete crudo[f]; try { AC.decodeAudioData(b, d => { buf[f] = d; }, () => { }); } catch (e) { } } }
+// mesa de mezclas: cinco grupos y un limitador al final, para que un disparo no sature
+function mesa() {
+  const G1 = () => AC.createGain(); BUS = { gen: AC }; LENTO = AC.createBiquadFilter(); LENTO.type = 'lowpass'; LENTO.frequency.value = 20000; LENTO.Q.value = .3; const lim = AC.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 14; lim.attack.value = .0015; lim.release.value = .16; LENTO.connect(lim); lim.connect(OUT);
+  for (const [k, v] of [['arma', .95], ['fx', 1], ['aves', 1], ['amb', .9], ['mus', .75], ['ui', .7]]) { BUS[k] = G1(); BUS[k].gain.value = BUS[k].v = v; BUS[k].connect(k === 'mus' || k === 'ui' ? lim : LENTO); }
+  const e = AC.createConvolver(), sr = AC.sampleRate, n = sr * 2.2 | 0, ir = AC.createBuffer(2, n, sr); for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { const t = i / sr; l += ((Math.random() * 2 - 1) - l) * lerp(.35, .08, Math.min(t / 1.4, 1)); x[i] = l * (.25 * Math.exp(-t * 9) + Math.exp(-(((t - .5 - c * .05) / .07) ** 2)) + .7 * Math.exp(-(((t - .86 + c * .06) / .1) ** 2)) + .3 * Math.exp(-(((t - 1.35) / .2) ** 2))); } }
+  e.buffer = ir; e.connect(LENTO); BUS.eco = G1(); BUS.eco.gain.value = .8; BUS.eco.connect(e); ambV = {}; avesV = new Map(); lazo = {}; vivas.clear(); for (const f of Object.keys(crudo)) abre(f);
+}
+const lista = () => AC && AC.state === 'running' && sound && BUS && BUS.gen === AC;
+const toma = k => { const n = TOMAS[k]; if (!n) return null; if (n === 1) return buf[k]; let i = 1 + (Math.random() * n | 0); if (i === ult[k]) i = i % n + 1; ult[k] = i; return buf[k + i] || buf[k + '1']; };
+const oido = V(0, EYE, 0), oidoQ = new T3.Quaternion(), oF = V(0, 0, 0), oU = V(0, 0, 0), REFD = 9;
+const lejos = d => clamp(17000 * Math.exp(-d / 48), 900, 17000);
+/* o: bus, g volumen, r tono, p posición, en: ave que lo emite, wet eco, loop, t retraso, ref distancia a la que suena a su volumen */
+function toca(k, o = {}) {
+  if (!lista()) return null; const b = toma(k); if (!b) return null; if (o.p && !o.loop && vivas.size > 22) return null;
+  const s = AC.createBufferSource(), a = AC.createGain(), t = AC.currentTime + (o.t || 0); s.buffer = b; s.playbackRate.value = o.r || 1; s.loop = !!o.loop; a.gain.value = o.g ?? 1; let n = s, v = { s, a, b: o.en, r: o.r || 1 }, d = 0;
+  if (o.p) {
+    d = oido.distanceTo(o.p); v.f = AC.createBiquadFilter(); v.f.type = 'lowpass'; v.f.Q.value = .2; v.f.frequency.value = lejos(d); v.p = AC.createPanner(); v.p.panningModel = o.eq ? 'equalpower' : 'HRTF'; v.p.distanceModel = 'inverse'; v.p.refDistance = o.ref || REFD; v.p.rolloffFactor = 1; sitio(v.p, o.p, true); n = s.connect(v.f).connect(a).connect(v.p);
+  } else n = s.connect(a);
+  n.connect(BUS[o.bus || 'fx']); if (o.wet) { v.w = AC.createGain(); v.w.gain.value = o.wet; (v.p ? a : n).connect(v.w).connect(BUS.eco); if (v.p) v.w.gain.value *= Math.min(1, REFD * 1.6 / Math.max(d, REFD)); }
+  s.start(t + (o.p && !o.loop ? Math.min(d / 343, .3) : 0), o.loop ? rnd(b.duration) : 0); vivas.add(v); s.onended = () => { vivas.delete(v); try { a.disconnect(); v.p?.disconnect(); v.w?.disconnect(); } catch (e) { } }; return v;
+}
+function sitio(p, q, ya) { if (p.positionX) { if (ya) { p.positionX.value = q.x; p.positionY.value = q.y; p.positionZ.value = q.z; } else { const t = AC.currentTime; p.positionX.setTargetAtTime(q.x, t, .03); p.positionY.setTargetAtTime(q.y, t, .03); p.positionZ.setTargetAtTime(q.z, t, .03); } } else p.setPosition(q.x, q.y, q.z); }
+const va = (g, v, c = .3) => g.setTargetAtTime(v, AC.currentTime, c);
+const fuera = (v, c = .15) => { if (!v) return; try { va(v.a.gain, 0, c); v.s.stop(AC.currentTime + c * 6); } catch (e) { } };
+const agacha = (g, s) => { if (!lista()) return; const t = AC.currentTime; for (const k of ['amb', 'aves', 'mus']) { const p = BUS[k].gain; p.cancelScheduledValues(t); p.setTargetAtTime(BUS[k].v * g, t, .012); p.setTargetAtTime(BUS[k].v, t + s, .55); } };
+// voces de cada ave: [grabación, tono, volumen, segundos entre reclamos]
+const VOZ = { azulon: ['pato', .9, .9, 2.6, 5], hembra: ['pato', 1.02, 1.15, 1.6, 3.6], cerceta: ['cerceta', 1, 1, 1.4, 3.2], colorado: ['pato', .78, .85, 2.4, 5], gaviota: ['gaviota', 1, 1.2, 1.6, 3.4], urraca: ['urraca', 1, 1.2, 1.4, 3], flamenco: ['ganso', 1.16, .8, 1.6, 3.4], baron: ['pato', .5, 2.2, 1.8, 3.4] };
+const ALA = { cerceta: 'alas_silbo', azulon: 'alas_silbo', hembra: 'alas_silbo', colorado: 'alas_pato', gaviota: 'alas_grande', urraca: 'alas_pato', flamenco: 'alas_grande', baron: 'alas_grande' }, LAT = { alas_silbo: 4, alas_pato: 4, alas_grande: 2 };
+function canta(b, k = 1, g = 1) { let v = VOZ[b.id]; if (v && !TOMAS[v[0]] && b.id === 'cerceta') v = ['pato', 1.5, .8]; return v && toca(v[0], { bus: 'aves', p: b.p, en: b, r: v[1] * k * rnd(.95, 1.05) / Math.sqrt(b.sz || 1), g: v[2] * g, wet: .35 }); }
+/* Cada función recibe lo mismo que la antigua. Devolver algo falso hace sonar la versión sintética. */
+const Z = {
+  tiro() { const v = toca('tiro_' + G.gun, { bus: 'arma', r: rnd(.97, 1.03) }); if (v) { agacha(.22, .22); calla = Math.max(calla, rnd(2.5, 4.5)); } return v; },
+  shot: () => toca('tiro_dob', { bus: 'arma' }), trab: () => Z.tiro(), pump: () => toca('corredera', { bus: 'arma', t: .09, r: rnd(.97, 1.03) }), load1: () => toca('cargar', { bus: 'arma', r: rnd(.95, 1.05) }), dry: () => toca('seco', { bus: 'arma' }),
+  open: () => toca('abrir', { bus: 'arma', r: rnd(.96, 1.04) }), shell() { const a = toca('cartucho', { bus: 'arma', r: rnd(.95, 1.05) }); if (a && gs().cap > 1) toca('cartucho', { bus: 'arma', t: .17, r: rnd(.95, 1.05) }); return a; }, close: () => toca('cerrar', { bus: 'arma', r: rnd(.97, 1.03) }),
+  boom(p) { const v = toca('explosion', { p: p?.isVector3 ? p : V(0, 4, -20), g: 2.6, ref: 14 }); if (v) { agacha(.3, .5); calla = 5; } return v; }, clonc: b => toca('olla', { p: b?.p, g: 2, r: rnd(.94, 1.06), wet: .4 }),
+  hit: b => toca('impacto', { p: b?.p, g: 1.4, r: rnd(.9, 1.1) }), splash: b => toca('chapuzon', { p: b?.p, g: 1.5, r: rnd(.92, 1.1) / Math.cbrt((b?.q?.s || 2) / 2), wet: .25 }), wings(b) { toca('salpica', { p: b?.p, g: 1.4 }); return toca('salpica', { p: b?.p, g: 1, t: .16, r: .85 }); },
+  quack(b, hi = 1, n) { if (b?.p) return canta(b, hi === 1 || hi === 1.5 ? 1 : hi, hi > 1 && hi < 1.3 ? 1.5 : 1); if (hi < .6) return toca('pato', { bus: 'aves', p: V(-14, 7, -30), r: .5, g: 3, wet: .6 }); return toca('pato', { bus: 'aves', r: 1.02 * hi, g: .5, t: (hi - .9) * 5 }); },
+  thunder() { const a = rnd(-1.2, 1.2), v = toca('trueno', { bus: 'amb', p: V(Math.sin(a) * 60, 30, -Math.cos(a) * 60), ref: 55, t: rnd(.25, .9), r: rnd(.9, 1.1), g: 1.5, eq: 1 }); if (v?.f) v.f.frequency.value = 6000; return v; },
+  steal: b => b?.p && toca('urraca', { bus: 'aves', p: b.p, g: 2, r: 1.1 }), coin: () => toca('moneda', { bus: 'ui' }), combo: n => toca('nota', { bus: 'mus', r: 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(n - 1, 10)] / 12), t: .03 }),
+  perfect: () => toca('perfecta', { bus: 'mus' }), prize: () => toca('premio', { bus: 'mus' }), ach: () => toca('logro', { bus: 'mus' }), good: () => toca('inicio', { bus: 'mus' }), win: () => toca('superada', { bus: 'mus' }), bad: () => toca('fallo', { bus: 'mus', g: .75 }), protect: () => toca('fallo', { bus: 'mus', r: 1.12, g: .7 }), tick: () => toca('tic', { bus: 'ui' }), over: () => toca('ui_pasa', { bus: 'ui' }), ok: () => toca('ui_ok', { bus: 'ui' }), frenzy: () => toca('logro', { bus: 'mus', r: 1.12 }),
+  mist: () => { const v = toca('viento', { bus: 'amb', g: .01, r: .75 }); if (!v) return v; const t = AC.currentTime; v.a.gain.setTargetAtTime(.6, t, .7); v.a.gain.setTargetAtTime(.0001, t + 2.6, .7); v.s.stop(t + 6); return v; }
+};
+const FALLO = { ach: 'prize', win: 'good', protect: 'bad', ok: 'close', over: null, tiro: null };
+const snd = (k, ...a) => {
+  if (!AC || AC.state !== 'running' || !sound) return; try { if (Z[k]?.(...a)) return; } catch (e) { }
+  if (k === 'tiro') k = gs().pel ? 'trab' : 'shot'; else if (k in FALLO) k = FALLO[k]; if (!k) return;
+  try { S[k](...a.map(q => q && typeof q === 'object' ? clamp((q.p || q).x / 14, -1, 1) : q)); } catch (e) { }
+};
+/* Ambiente de cada jornada: viento, carrizo, orilla, grillos y quién canta alrededor */
+const SITIO = {
+  'Alba': { v: .5, c: .5, g: 0, q: ['carricero', 'carricero', 'pato', 'focha', 'avetoro', 'ganso', 'cerceta'], s: [1.2, 4.2] }, 'Mañana clara': { v: .55, c: .6, g: 0, q: ['carricero', 'carricero', 'gaviota', 'focha', 'urraca', 'pato'], s: [1.5, 5] },
+  'Niebla': { v: .25, c: .25, g: 0, q: ['avetoro', 'avetoro', 'ganso', 'focha', 'rana'], s: [2.6, 7] }, 'Tarde dorada': { v: .75, c: .85, g: .1, q: ['gaviota', 'carricero', 'urraca', 'ganso', 'pato'], s: [1.8, 5.5] },
+  'Ocaso': { v: .4, c: .45, g: .5, q: ['rana', 'rana', 'ganso', 'avetoro', 'pato'], s: [1.2, 4] }, 'Luna llena': { v: .3, c: .3, g: .9, q: ['rana', 'rana', 'rana', 'avetoro', 'focha'], s: [.9, 3.6] }
+};
+const LEJ = { carricero: [7, 24, .55], pato: [35, 80, 1.5], focha: [20, 60, 1.1], avetoro: [45, 90, 2.4], ganso: [60, 110, 2.6], cerceta: [30, 70, 1.4], gaviota: [35, 90, 1.5], urraca: [40, 90, 1.3], rana: [8, 35, .75] };
+const PTS = { carrizo: V(-4.5, 1.2, -5.5), carrizo2: V(5, 1.2, -6), orilla: V(.4, .1, -1.6) };
+const oye = V(0, 0, 0);
+// se llama en cada fotograma: coloca el oído, mueve las voces con sus aves y mantiene el ambiente
+function oir(raw) {
+  if (!lista()) return; const L = AC.listener, t = AC.currentTime; if (vr) { oido.copy(head); oidoQ.copy(headQ); } else { oido.copy(cam.position); oidoQ.copy(cam.quaternion); }
+  oF.set(0, 0, -1).applyQuaternion(oidoQ); oU.set(0, 1, 0).applyQuaternion(oidoQ);
+  if (L.positionX) { const q = (p, v) => p.setTargetAtTime(v, t, .012); q(L.positionX, oido.x); q(L.positionY, oido.y); q(L.positionZ, oido.z); q(L.forwardX, oF.x); q(L.forwardY, oF.y); q(L.forwardZ, oF.z); q(L.upX, oU.x); q(L.upY, oU.y); q(L.upZ, oU.z); } else { L.setPosition(oido.x, oido.y, oido.z); L.setOrientation(oF.x, oF.y, oF.z, oU.x, oU.y, oU.z); }
+  const act = !G.paused, lento = act && G.st === 'play' && (G.slow > 0 || G.fin > 0); if (lento !== oir.l) { oir.l = lento; va(LENTO.frequency, lento ? 1300 : 20000, lento ? .06 : .25); }
+  // aleteo de las seis aves más cercanas; el tono sube al acercarse y baja al alejarse
+  const cerca = act ? birds.filter(b => (b.st === 'fly' || b.st === 'spin') && b.p.distanceToSquared(oido) < 4900).sort((a, b) => a.p.distanceToSquared(oido) - b.p.distanceToSquared(oido)).slice(0, 6) : [];
+  for (const [b, v] of avesV) if (!cerca.includes(b)) { fuera(v, .08); avesV.delete(b); }
+  for (const b of cerca) {
+    const k = ALA[b.id]; let v = avesV.get(b); if (!v) { v = toca(k, { bus: 'aves', loop: 1, p: b.p, en: b, g: 0, ref: 7 }); if (!v) continue; avesV.set(b, v); v.k = b.id === 'baron' ? 2.2 : 1; va(v.a.gain, v.k, .1); }
+    const d = oido.distanceTo(b.p), vel = oye.copy(b.p).sub(oido).normalize().dot(b.v), dop = clamp(343 / (343 + vel), .88, 1.14); v.s.playbackRate.setTargetAtTime(clamp(b.q.flap / 6.283 / LAT[k] * 1.55, .5, 1.5) * dop * (lento ? .6 : 1) * (b.st === 'spin' ? 1.35 : 1), t, .05); v.f.frequency.setTargetAtTime(lejos(d), t, .1);
+  }
+  for (const v of vivas) if (v.b && v.p) sitio(v.p, v.b.p);
+  if (act) for (const b of birds) if (b.st === 'fly') { if ((b.vt = (b.vt ?? rnd(.2, 1.4)) - raw) <= 0) { const q = VOZ[b.id]; b.vt = rnd(q[3], q[4]) * (G.st === 'menu' ? 2 : 1); canta(b, 1, G.st === 'menu' ? .6 : 1); } } else b.vt = undefined;
+  // ambiente
+  const A = SITIO[day.n], play = G.st === 'play', w = U.uWind.value, baja = G.paused ? .35 : 1;
+  for (const [n, k, g] of [['viento', 'viento', A.v * (.55 + .5 * w) * .8], ['carrizo', 'carrizo', A.c * (.35 + .75 * w) * 1.1], ['carrizo2', 'carrizo', A.c * (.35 + .75 * w) * 1.1], ['orilla', 'orilla', .5], ['grillos', 'grillos', A.g * .8]]) {
+    if (!ambV[n]) { if (!buf[k]) continue; const v = toca(k, { bus: 'amb', loop: 1, g: 0, p: PTS[n], ref: 4, r: n === 'carrizo2' ? .93 : 1 }); if (!v) continue; ambV[n] = v; } if (Math.abs((ambV[n].q ?? -1) - g * baja) > .01) { ambV[n].q = g * baja; va(ambV[n].a.gain, g * baja, .6); }
+  }
+  if (AMB) AMB.gain.value = ambV.viento ? 0 : .035;
+  calla = Math.max(0, calla - raw); // tras un disparo la marisma se queda un momento en silencio
+  if (act && !calla && (coroT -= raw) <= 0) { coroT = rnd(A.s[0], A.s[1]); const k = pick(A.q); if (k === 'carricero' && !TOMAS[k]) S.chirp(); const j = LEJ[k], a = rnd(-Math.PI, Math.PI), d = rnd(j[0], j[1]); toca(k, { bus: 'amb', p: V(Math.sin(a) * d, k === 'ganso' || k === 'gaviota' ? rnd(12, 28) : 1, -Math.cos(a) * d), g: j[2], r: rnd(.94, 1.06), wet: .5, eq: d > 50 }); }
+  // tambores en el frenesí y con El Barón
+  for (const [k, on] of [['frenesi', act && play && G.fren > 0], ['baron', act && play && birds.some(b => b.q.boss && b.st === 'fly')]]) if (on && !lazo[k]) { const v = toca(k, { bus: 'mus', loop: 1, g: 0 }); if (v) { lazo[k] = v; va(v.a.gain, 1, .08); } } else if (!on && lazo[k]) { fuera(lazo[k], .25); lazo[k] = null; }
+}
 
 /* ---------- Progreso: escopetas, monedas y encargos ---------- */
 /* cap: tiros; pat: ancho de la nube; dm: fuerza; gap: segundos entre tiros; one: segundos por cartucho al cargar de uno en uno */
@@ -760,7 +851,7 @@ function save(sync = true) { try { localStorage.setItem(KEY, JSON.stringify(DB))
 })();
 const top1 = () => listOf(G.mode)[0]?.s || 0;
 const ACH = [['dob', 'Doblete', 'Dos aves con un solo disparo'], ['r10', 'Pulso firme', 'Racha de 10 aciertos'], ['far', 'Ojo de halcón', 'Un acierto a 60 m o más'], ['perf', 'Jornada redonda', 'Todas las aves de una jornada'], ['rel', 'Manos rápidas', 'Cinco recargas perfectas en una partida'], ['j5', 'Hasta el ocaso', 'Llega a la jornada 5'], ['j10', 'Veterano del marjal', 'Llega a la jornada 10'], ['flam', 'Guarda del humedal', 'Supera la jornada 6 sin dar a un flamenco'], ['t30', 'Minuto de oro', 'Abate 30 en contrarreloj'], ['bum', 'Fuegos artificiales', 'Tres aves con una explosión'], ['fre', 'En trance', 'Entra en frenesí'], ['bar', 'Duelo de altura', 'Derriba al Barón'], ['d3', 'Fiel al alba', 'Reto del día tres días seguidos'], ['enc', 'Recadero', 'Los tres encargos en un mismo día'], ['arm', 'Coleccionista', 'Compra todas las escopetas']];
-function win(id) { if (DB.ach[id]) return; DB.ach[id] = Date.now(); save(); snd('prize'); const a = ACH.find(x => x[0] === id); toast(`Logro: ${a[1]}. +${LOGRO} monedas`); }
+function win(id) { if (DB.ach[id]) return; DB.ach[id] = Date.now(); save(); snd('ach'); const a = ACH.find(x => x[0] === id); toast(`Logro: ${a[1]}. +${LOGRO} monedas`); }
 
 /* ---------- Game ---------- */
 const MODE = { cla: 'Jornadas', time: 'Contrarreloj', day: 'Reto del día' };
@@ -802,7 +893,7 @@ function launch(id, c, off = 0, lead = null) {
   if (lead) b.dur = lead.dur; b.st = 'fly'; b.kind = kind; b.bank = 0; b.ph = gx(6); b.p.copy(pts[0]); b.scared = 0; b.pull = b.pe = 0; b.dirty = 0; b.pot0 = 0; b.bk = gx(6);
   b.sz = G.tw === 'talla' && !b.q.extra && !b.q.prot ? (gx() < .5 ? .62 : 1.6) : 1; b.g.scale.setScalar(b.q.s * 1.2 * b.sz); gear(b, 'pot', b.q.boss); gear(b, 'bomb', 0); if (b.q.boss) b.dur = 17;
   b.hw = [0, 0]; b.hp = (HP[id] || 7) * (b.sz > 1 ? 1.5 : b.sz < 1 ? .6 : 1); if (b.q.boss) b.hp = b.hpM = 200 + 15 * G.n; b.wh = b.limp = b.sag = b.jolt = 0; gift(b, null); b.count = !b.q.prot && !b.q.extra;
-  const pan = clamp(pts[1].x / 14, -1, 1); if (kind === 'salto') { splash(pts[0].x, pts[0].z, .45); snd('wings', pan); } if (!b.q.prot && gx() < .75) snd('quack', pan, id === 'cerceta' ? 1.5 : 1, 1 + gx(3) | 0);
+  if (kind === 'salto') { splash(pts[0].x, pts[0].z, .45); snd('wings', b); } if (!b.q.prot && gx() < .75) snd('quack', b, id === 'cerceta' ? 1.5 : 1, 1 + gx(3) | 0);
   return { kind, pts, dur: b.dur, sd: side, b };
 }
 const kinds = n => { const r = gx(); if (n > 1 && r < Math.min(.08 + .03 * n, .34)) return 'cerceta'; if (r > .72) return 'colorado'; return gx() < .56 ? 'azulon' : 'hembra'; };
@@ -846,7 +937,7 @@ function xkick() { if (!calm) $('xh').firstElementChild.animate([{ transform: 's
 function fire(x, y) {
   if (G.st !== 'play' || G.paused) return; aim(x, y);
   const g = gs(); if (G.t - G.lf < g.gap) { if (g.gap > .2 && G.loaded) G.qb = { x, y }; return; } G.qb = null; if (G.rel) { if (g.one && G.loaded) G.rel = 0; else { if (G.rel < .32) G.buf = { x, y }; return; } } if (!G.loaded) { snd('dry'); reload(); return; }
-  if (fog.t > 0) { const q = vr ? fogXY(ray) : { x, y }; clearAt(q.x, q.y, .13, 1.1); } G.lf = G.t; if (!(G.fren > 0)) G.loaded--; G.shots++; { const c = vr ? aimCam : cam; shots.push({ x, y, t: .03, vp: new T3.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), f: c.fov, o: vr && c.position.clone(), d: vr && ray.clone() }); } buzz(g.pel ? 1 : .8, g.pel ? 130 : 80); if (pc) xkick(); else ret(x, y); snd(g.pel ? 'trab' : 'shot'); navigator.vibrate?.(g.pel ? 45 : 25); if (g.one) { snd('pump'); pumpT = .3; const c = shellsM[G.shots & 1]; c.l = .9; c.wait = .12; c.s.visible = false; }
+  if (fog.t > 0) { const q = vr ? fogXY(ray) : { x, y }; clearAt(q.x, q.y, .13, 1.1); } G.lf = G.t; if (!(G.fren > 0)) G.loaded--; G.shots++; { const c = vr ? aimCam : cam; shots.push({ x, y, t: .03, vp: new T3.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), f: c.fov, o: vr && c.position.clone(), d: vr && ray.clone() }); } buzz(g.pel ? 1 : .8, g.pel ? 130 : 80); if (pc) xkick(); else ret(x, y); snd('tiro'); navigator.vibrate?.(g.pel ? 45 : 25); if (g.one) { snd('pump'); pumpT = .3; const c = shellsM[G.shots & 1]; c.l = .9; c.wait = .12; c.s.visible = false; }
   if (g.pel && !calm) burst((vr ? aimCam : cam).position.clone().addScaledVector(ray, 5), ray.clone().multiplyScalar(26), ['#ff5a3c', '#ffd23f', '#3fb8ff', '#6bd66b', '#ff7ac0', '#ffffff'], 26);
   kickV = g.kick; flash.intensity = 26; U.uFlash.value = 5; muzzle.visible = true; muzzle.l = .055; muzzle.material.rotation = rnd(6.28);
   aimQ.copy(gunQ()); const tip = V(0, .02, g.tip).applyQuaternion(aimQ).add(GP); muzzle.position.copy(tip); muzzle.scale.setScalar(rnd(.20, .28) * (g.pel ? 1.7 : 1));
@@ -912,9 +1003,9 @@ function credit(b, q, k, label) {
 let inEx = false; const booms = [];
 function tip(k, t) { if (G.seen[k]) return; G.seen[k] = 1; toast(t); }
 function killBird(b, big) { b.st = 'fall'; b.t = 0; b.fv = b.v.clone().multiplyScalar(.55); b.fv.y = Math.min(b.fv.y, 1.5) + (big || 0); b.sp = [rnd(-5, 5), rnd(-2, 2), rnd(-7, 7)]; gear(b, 'bomb', 0); burst(b.p, b.v, [b.q.wing[0], b.q.wing[1], '#e9e3d6', '#cfc6b6'], 16); }
-function protect(b, q) { b.scared = 1; b.dur *= .6; b.jolt = 1; burst(b.p, b.v, ['#f4a7ad', '#ffd5d2'], 7); G.score = Math.max(0, G.score - 500); G.streak = 0; G.flam++; pop(q.x, q.y, '−500', 'Flamenco: especie protegida', 'bad'); snd('bad'); }
+function protect(b, q) { b.scared = 1; b.dur *= .6; b.jolt = 1; burst(b.p, b.v, ['#f4a7ad', '#ffd5d2'], 7); G.score = Math.max(0, G.score - 500); G.streak = 0; G.flam++; pop(q.x, q.y, '−500', 'Flamenco: especie protegida', 'bad'); snd('protect'); }
 function explode(p) {
-  inEx = true; blast(p); snd('boom'); if (fog.t > 0) { if (vr) { const q = fogXY(p.clone().sub(cam0.position).normalize()); clearAt(q.x, q.y, .3, 1.6); } else { zv.copy(p).project(cam); clearAt((zv.x + 1) / 2 * W, (1 - zv.y) / 2 * H, .5, 1.6); } } U.uFlash.value = 6; if (!calm) kickV += 7; let n = 0; const next = [];
+  inEx = true; blast(p); snd('boom', p); if (fog.t > 0) { if (vr) { const q = fogXY(p.clone().sub(cam0.position).normalize()); clearAt(q.x, q.y, .3, 1.6); } else { zv.copy(p).project(cam); clearAt((zv.x + 1) / 2 * W, (1 - zv.y) / 2 * H, .5, 1.6); } } U.uFlash.value = 6; if (!calm) kickV += 7; let n = 0; const next = [];
   for (const b of birds) if ((b.st === 'fly' || b.st === 'spin') && b.p.y > .1 && Math.hypot(b.p.x - p.x, b.p.y - p.y, (b.p.z - p.z) * .4) < 6.5) {
     const q = screen(b); if (b.q.prot) { if (!b.scared) protect(b, q); continue; } if (b.q.boss) { hurtBoss(b, 60, q); continue; }
     n++; if (b.bomb) next.push(b.p.clone()); credit(b, q, 1 + .25 * (n - 1), 'Explosión'); killBird(b, 2.5);
@@ -1010,23 +1101,23 @@ function resolve(s) {
     if (b.q.prot) { if (tot - c.tail < 2 || b.scared) continue; any = true; protect(b, q); continue; }
     if (c.bomb >= 2) { any = true; kind = 'kill'; booms.push(b.p.clone()); continue; }
     if (b.pot && c.head >= 2) { // la olla para el tiro a la cabeza
-      const full = c.on?.[0] === 'head' || c.head > c.body; c.head = 0; if (full) { any = true; b.jolt = .6; snd('clonc'); kind = kind || 'wound'; b.pot--; pop(q.x, q.y - q.r * 1.5, b.pot ? 'Clonc' : 'Clonc: olla fuera', '', 'soft'); if (!b.pot && b.potG) b.potG.visible = false; if (!b.q.boss) continue; }
+      const full = c.on?.[0] === 'head' || c.head > c.body; c.head = 0; if (full) { any = true; b.jolt = .6; snd('clonc', b); kind = kind || 'wound'; b.pot--; pop(q.x, q.y - q.r * 1.5, b.pot ? 'Clonc' : 'Clonc: olla fuera', '', 'soft'); if (!b.pot && b.potG) b.potG.visible = false; if (!b.q.boss) continue; }
     }
-    if (b.q.boss) { any = true; const d = Math.min(70, (c.head * 2 + c.body + .5 * (c.bone[0] + c.bone[1]) + .3 * (c.fea[0] + c.fea[1])) * e); if (hurtBoss(b, d, q)) { kind = 'kill'; n++; } else { kind = kind || 'wound'; snd('hit', 0); } continue; }
+    if (b.q.boss) { any = true; const d = Math.min(70, (c.head * 2 + c.body + .5 * (c.bone[0] + c.bone[1]) + .3 * (c.fea[0] + c.fea[1])) * e); if (hurtBoss(b, d, q)) { kind = 'kill'; n++; } else { kind = kind || 'wound'; snd('hit', b); } continue; }
     any = true; const wingShot = c.on && (c.on[0] === 'bone' || c.on[0] === 'fea'), raw = (c.head * 3.2 + c.body) * e, dmg = wingShot ? Math.min(raw * .35, b.hp - .5) : c.on?.[0] === 'tail' ? raw * .4 : raw, wd = [0, 1].map(i => (c.bone[i] + .15 * c.fea[i]) * pw), wi = wd[1] > wd[0] ? 1 : 0, cols = [b.q.wing[0], b.q.wing[1], '#e9e3d6', '#cfc6b6']; b.hp -= dmg;
     if (b.hp <= 0) { dead.push(c); continue; }
-    snd('hit', q.x / W * 2 - 1); b.jolt = 1; b.side = wi ? 1 : -1;
+    snd('hit', b); b.jolt = 1; b.side = wi ? 1 : -1;
     if (wd[wi] >= 1.2 && (wingShot || dmg < wd[wi] * 2)) {
       b.hw[wi] = 1; b.wh++; burst(b.p, b.v, cols, 7);
       if (b.st === 'spin') { } else if (b.wh > 1) { b.st = 'spin'; b.t = 0; b.fv = b.v.clone().multiplyScalar(.6); b.hp = Math.min(b.hp, 3); pop(q.x, q.y - q.r * 1.5, 'Ala rota', '', 'soft'); } else { b.limp = 1; pop(q.x, q.y - q.r * 1.5, 'Ala tocada', '', 'soft'); }
-      snd('quack', q.x / W * 2 - 1, 1.15, 1); kind = kind || 'wound';
-    } else if (dmg >= 1) { b.limp = 1; burst(b.p, b.v, cols, 7); pop(q.x, q.y - q.r * 1.5, 'Herido', '', 'soft'); snd('quack', q.x / W * 2 - 1, 1.1, 1); kind = kind || 'wound'; }
+      snd('quack', b, 1.15, 1); kind = kind || 'wound';
+    } else if (dmg >= 1) { b.limp = 1; burst(b.p, b.v, cols, 7); pop(q.x, q.y - q.r * 1.5, 'Herido', '', 'soft'); snd('quack', b, 1.1, 1); kind = kind || 'wound'; }
     else { burst(b.p, b.v, cols, 3); pop(q.x, q.y - q.r * 1.5, 'Solo plumas', '', 'soft'); kind = kind || 'wound'; }
   }
   for (const c of dead) {
     const { b, q } = c; n++; kind = 'kill'; const hd = c.on?.[0] === 'head', bd = c.on?.[0] === 'body';
     credit(b, q, (hd ? 1.5 : bd ? 1.2 : 1) * (n > 1 ? 2 : 1), n > 1 ? 'Doblete' : hd ? 'En la cabeza' : bd ? 'En el centro' : b.q.name);
-if (b.bomb) booms.push(b.p.clone()); killBird(b); snd('hit', q.x / W * 2 - 1); if (hd) job('cab'); if (n === 2) { win('dob'); job('dob'); }
+if (b.bomb) booms.push(b.p.clone()); killBird(b); snd('hit', b); if (hd) job('cab'); if (n === 2) { win('dob'); job('dob'); }
   }
   markD = C.length ? C[0].q.d : near ? near[1].d : 28; mark(x, y, kind, dots, Rp); if (kind) buzz(kind === 'kill' ? .6 : .3, 40);
   if (n && !calm) { G.frz = n > 1 ? .10 : .05; punch = n > 1 ? 1.6 : 1; if (!G.left && !birds.some(b => (b.st === 'fly' || b.st === 'spin') && b.count)) G.fin = .9; }
@@ -1037,7 +1128,7 @@ if (b.bomb) booms.push(b.p.clone()); killBird(b); snd('hit', q.x / W * 2 - 1); i
 let punch = 0;
 function prize(b, q) { const k = b.gift; gift(b, null); snd('prize'); let t; if (k === 'time') { G.clock = Math.min(G.clock + 3, 60); t = '+3 segundos'; } else if (k === 'cart') { G.reserve += 4; t = '+4 cartuchos'; } else if (k === 'dbl') { G.dbl = 8; t = 'Puntos dobles'; } else { G.slow = 4; t = 'Cámara lenta'; } pop(q.x, q.y + 62, t, '', 'gold'); }
 function gone(b) { const was = b.st; b.st = 'off'; b.g.visible = false; if (G.st === 'play' && was === 'fly') {
-    if (b.id === 'urraca') { snd('steal'); if (G.mode === 'time') { G.clock = Math.max(1, G.clock - 4); toast('La urraca te roba 4 segundos'); } else { const k = Math.min(3, G.reserve); G.reserve -= k; if (k) toast(`La urraca te roba ${k} cartuchos`); } hud(); }
+    if (b.id === 'urraca') { snd('steal', b); if (G.mode === 'time') { G.clock = Math.max(1, G.clock - 4); toast('La urraca te roba 4 segundos'); } else { const k = Math.min(3, G.reserve); G.reserve -= k; if (k) toast(`La urraca te roba ${k} cartuchos`); } hud(); }
     if (b.q.boss) toast('El Barón se escapa'); } if (G.st === 'play' && b.count) { G.lost++; hud(); } }
 const tan = V(0, 0, 0), tan2 = V(0, 0, 0);
 function stepBird(b, dt) {
@@ -1056,11 +1147,11 @@ function stepBird(b, dt) {
     b.t += dt; b.fv.x *= 1 - .5 * dt; b.fv.z *= 1 - .5 * dt; b.fv.y = lerp(b.fv.y, -4.6, 1 - Math.exp(-dt * 1.8)); b.v.copy(b.fv).add(V(Math.sin(b.t * 4.2) * 1.6, 0, Math.cos(b.t * 4.2) * 1.6)); b.p.addScaledVector(b.v, dt);
     b.g.rotation.y += b.side * 4.2 * dt; b.g.rotation.x = lerp(b.g.rotation.x, .45, dt * 3); b.g.rotation.z = lerp(b.g.rotation.z, -b.side * .55, dt * 3) + b.jolt * .1; b.jolt *= Math.exp(-dt * 5); b.ph += dt * b.q.flap * 1.4; flap(b, 1.15);
     const w = b.wings[b.side > 0 ? 1 : 0]; w.sh.rotation.z = .55 + .2 * Math.sin(b.ph * .6); w.wr.rotation.z = -1.1; w.wr.rotation.y = .7;
-    if (b.p.y < .05) { const q = screen(b); splash(b.p.x, b.p.z, .8); snd('splash', clamp(b.p.x / 14, -1, 1)); if (G.st === 'play') { credit(b, q, G.pk.wing ? 1 : .5, 'Ala rota'); hud(); } b.st = 'float'; b.t = 0; b.g.rotation.set(0, b.g.rotation.y, Math.PI * .9); }
+    if (b.p.y < .05) { const q = screen(b); splash(b.p.x, b.p.z, .8); snd('splash', b); if (G.st === 'play') { credit(b, q, G.pk.wing ? 1 : .5, 'Ala rota'); hud(); } b.st = 'float'; b.t = 0; b.g.rotation.set(0, b.g.rotation.y, Math.PI * .9); }
   } else if (b.st === 'fall') {
     b.t += dt; b.fv.y -= 15 * dt; b.fv.multiplyScalar(1 - .35 * dt); b.p.addScaledVector(b.fv, dt); b.g.rotation.x += b.sp[0] * dt; b.g.rotation.y += b.sp[1] * dt; b.g.rotation.z += b.sp[2] * dt;
     for (const w of b.wings) { w.sh.rotation.z = lerp(w.sh.rotation.z, 1.0 + .25 * Math.sin(b.t * 17), dt * 8); w.wr.rotation.z = lerp(w.wr.rotation.z, .5, dt * 8); w.wr.rotation.y = lerp(w.wr.rotation.y, .9, dt * 8); }
-    if (b.p.y < .05) { splash(b.p.x, b.p.z, 1); snd('splash', clamp(b.p.x / 14, -1, 1)); b.st = 'float'; b.t = 0; b.g.rotation.set(0, b.g.rotation.y, Math.PI * .9); }
+    if (b.p.y < .05) { splash(b.p.x, b.p.z, 1); snd('splash', b); b.st = 'float'; b.t = 0; b.g.rotation.set(0, b.g.rotation.y, Math.PI * .9); }
   } else {
     b.t += dt; b.p.y = -.02 + .05 * Math.sin(b.t * 3) * Math.exp(-b.t) - Math.max(0, b.t - 2.4) * .35; for (const w of b.wings) { w.sh.rotation.z = -.05; w.wr.rotation.z = 0; } if (b.t > 4) { b.st = 'off'; b.g.visible = false; }
   }
@@ -1099,7 +1190,7 @@ function stepPlay(dt, rd) {
 function finish(dry) {
   if (G.mode !== 'cla') return over(dry, G.shots ? Math.round(G.on / G.shots * 100) : 0);
   const ok = G.down >= cfg.quota, left = G.loaded + G.reserve; G.st = 'end'; noMist(); shots = []; G.fren = 0; $('vig').className = ''; $('boss').hidden = true; let bonus = 0; const perfect = G.down === cfg.birds;
-  if (ok) { bonus = left * 25 + (perfect ? 500 * G.n : 0); G.score += bonus; G.earn += 5 + 2 * G.n + (perfect ? 10 : 0); job('jor'); pay(); save(); } hud(); snd(ok ? 'good' : 'bad');
+  if (ok) { bonus = left * 25 + (perfect ? 500 * G.n : 0); G.score += bonus; G.earn += 5 + 2 * G.n + (perfect ? 10 : 0); job('jor'); pay(); save(); } hud(); snd(ok ? 'win' : 'bad');
   const acc = G.shots ? Math.round(G.on / G.shots * 100) : 0;
   if (ok) {
     if (perfect) win('perf'); if (G.n >= 6 && !G.flam) win('flam');
@@ -1150,7 +1241,7 @@ function testSound() {
 function optBind(redraw) { if ($('ovc')) $('ovc').onclick = () => { center = true; }; if ($('ovx')) $('ovx').onclick = () => xs?.end(); if ($('ot')) $('ot').onclick = testSound; $('os').onclick = () => { mute(); redraw(); }; if ($('ofs')) $('ofs').onclick = async () => { await full(); redraw(); }; if ($('om')) $('om').onclick = () => { DB.mode = DB.mode === 'tap' ? 'drag' : 'tap'; save(false); redraw(); }; }
 function how(tab) { if (vr) return howVR(tab);
   if (tab === 'x') { show('box', `<h2>Trucos y trampas</h2><div class="tabs two"><button data-t="" aria-pressed="false">Básico</button><button data-t="x" aria-pressed="true">Trucos y trampas</button></div><ul class="how"><li><b>Reclamo</b> (${pc ? 'tecla Q' : 'botón Reclamo'}): atrae a las aves y las tiene dando vueltas ante ti. Ganas otro cada 5 aciertos seguidos.</li><li><b>Frenesí</b>: con 8 aciertos seguidos disparas 6 segundos sin recargar.</li><li><b>Barril</b>: explota y se lleva todo lo que haya cerca, flamencos incluidos.</li><li><b>Olla</b>: para los tiros a la cabeza. Vale un 50 % más.</li><li><b>Gaviota</b>: si te sobrevuela, trae un banco de niebla. Ábrelo ${pc ? 'moviendo el ratón' : 'pasando el dedo'}; los tiros y los barriles también lo despejan.</li><li><b>Urraca</b>: si escapa te roba 3 cartuchos. Si la abates, ganas 3.</li><li><b>El Barón</b>: aparece cada cuatro jornadas y aguanta muchos tiros.</li><li><b>Monedas</b>: las ganas en cada partida y con los tres encargos del día. Sirven para comprar escopetas en la Armería.</li><li><b>Mejoras</b>: eliges una tras cada jornada. Los pactos dan más, pero tienen un precio.</li></ul><button class="go" id="bk">Volver</button>`); $('bk').onclick = menu; document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => how(b.dataset.t)); return; }
-  show('box', `<h2>Cómo se juega</h2><div class="tabs two"><button data-t="" aria-pressed="true">Básico</button><button data-t="x" aria-pressed="false">Trucos y trampas</button></div><ul class="how">${pc ? '<li><b>Apunta con el ratón y haz clic</b> para disparar. Si el pato va rápido, apunta un poco por delante.</li>' : '<li><b>Toca el pato</b> para disparar. Si va rápido, apunta un poco por delante.</li>'}<li>La escopeta con la que empiezas lleva <b>dos cartuchos</b>. Se recarga sola al vaciarse, o antes ${pc ? 'con el <b>clic derecho</b>, la <b>R</b> o la <b>barra espaciadora</b>' : 'con el botón Recargar o deslizando hacia abajo'}.</li><li>Llega al <b>mínimo de la jornada</b>, la marca roja de la barra, antes de quedarte sin aves ni cartuchos.</li><li><b>Importa dónde das</b>. Cabeza y cuerpo abaten. En el <b>ala</b>, el ave sigue volando más lenta y baja: remátala. Con dos tiros al ala cae girando y vale la mitad.</li><li>Suman más la cabeza, el centro del cuerpo, los tiros lejanos, los dobletes y las rachas. La cerceta es pequeña, rápida y vale el doble.</li><li><b>Recarga perfecta</b>: ${pc ? 'pulsa recargar otra vez cuando el aro de la mira' : 'vuelve a tocar Recargar cuando el aro'} llegue a la zona dorada y termina al instante. Si fallas, tarda más.</li><li>El ave con <b>halo dorado</b> da cartuchos, cámara lenta, puntos dobles o tiempo.</li><li>El <b>flamenco</b> está protegido: resta 500 puntos.</li>${pc ? '<li><b>Teclas</b>: Esc o P, pausa. M, sonido. F, pantalla completa. Intro, botón rojo.</li>' : '<li><b>Al soltar</b>: arrastra para apuntar con la mira por encima del dedo y levanta para disparar.</li>'}</ul>${optHtml()}<button class="go" id="bk">Volver</button>`);
+  show('box', `<h2>Cómo se juega</h2><div class="tabs two"><button data-t="" aria-pressed="true">Básico</button><button data-t="x" aria-pressed="false">Trucos y trampas</button></div><ul class="how">${pc ? '<li><b>Apunta con el ratón y haz clic</b> para disparar. Si el pato va rápido, apunta un poco por delante.</li>' : '<li><b>Toca el pato</b> para disparar. Si va rápido, apunta un poco por delante.</li>'}<li>La escopeta con la que empiezas lleva <b>dos cartuchos</b>. Se recarga sola al vaciarse, o antes ${pc ? 'con el <b>clic derecho</b>, la <b>R</b> o la <b>barra espaciadora</b>' : 'con el botón Recargar o deslizando hacia abajo'}.</li><li>Llega al <b>mínimo de la jornada</b>, la marca roja de la barra, antes de quedarte sin aves ni cartuchos.</li><li><b>Importa dónde das</b>. Cabeza y cuerpo abaten. En el <b>ala</b>, el ave sigue volando más lenta y baja: remátala. Con dos tiros al ala cae girando y vale la mitad.</li><li>Suman más la cabeza, el centro del cuerpo, los tiros lejanos, los dobletes y las rachas. La cerceta es pequeña, rápida y vale el doble.</li><li><b>Recarga perfecta</b>: ${pc ? 'pulsa recargar otra vez cuando el aro de la mira' : 'vuelve a tocar Recargar cuando el aro'} llegue a la zona dorada y termina al instante. Si fallas, tarda más.</li><li>El ave con <b>halo dorado</b> da cartuchos, cámara lenta, puntos dobles o tiempo.</li><li>El <b>flamenco</b> está protegido: resta 500 puntos.</li>${pc ? '<li><b>Teclas</b>: Esc o P, pausa. M, sonido. F, pantalla completa. Intro, botón rojo.</li>' : '<li><b>Al soltar</b>: arrastra para apuntar con la mira por encima del dedo y levanta para disparar.</li>'}</ul><p><small>Las voces del pato (Jonathon Jongsma) y de la rana (Llivermore) son grabaciones reales. <a href="sonidos/CREDITOS.md" target="_blank" rel="noopener" style="color:inherit">Créditos del sonido</a></small></p>${optHtml()}<button class="go" id="bk">Volver</button>`);
   $('bk').onclick = menu; document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => how(b.dataset.t)); optBind(how);
 }
 function pause() { if (G.st !== 'play' || G.paused) return; G.paused = true; const d = () => { show('box', `<h2>Pausa</h2><p>${G.mode === 'cla' ? 'Jornada ' + G.n : MODE[G.mode]}, ${fmt(G.score)} puntos.</p>${optHtml()}<button class="go" id="rs">Seguir</button><button class="alt" id="qt2">Terminar y guardar</button>`); $('rs').onclick = () => { G.paused = false; show(null); }; $('qt2').onclick = () => { G.paused = false; over(false, G.shots ? Math.round(G.on / G.shots * 100) : 0); }; optBind(d); }; d(); }
@@ -1351,13 +1442,13 @@ function vrFrame(frame, raw) {
     panel.updateMatrixWorld(true); im.copy(panel.matrixWorld).invert(); C.getWorldPosition(pv); pv.applyMatrix4(im); pd.copy(aimW).transformDirection(im); const t = pd.z < 0 ? -pv.z / pd.z : -1; let len = 3;
     if (t > 0) { const x = pv.x + pd.x * t, y = pv.y + pd.y * t, px = x / pan.k + pan.w / 2, py = pan.h / 2 - y / pan.k; if (px > -20 && py > -20 && px < pan.w + 20 && py < pan.h + 20) { len = t; dot.visible = true; dot.position.set(x, y, .002); hover = hits.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) || null; } }
     if (hover) { glow.visible = true; glow.scale.set(hover.w * pan.k, hover.h * pan.k, 1); glow.position.set((hover.x + hover.w / 2 - pan.w / 2) * pan.k, (pan.h / 2 - hover.y - hover.h / 2) * pan.k, .001); }
-    if (hover?.e !== vrFrame.h) { vrFrame.h = hover?.e; if (hover) buzz(.15, 12); }
+    if (hover?.e !== vrFrame.h) { vrFrame.h = hover?.e; if (hover) { buzz(.15, 12); snd('over'); } }
     wand[gunHand].l.scale.y = len; wand[gunHand].l.position.z = -len / 2;
   }
   wand.forEach((w, i) => { w.visible = !!root && !!ctl[i].src; w.l.visible = i === gunHand; });
   const q = trig; trig = []; for (const i of q) {
     if (i !== gunHand) { gunHand = i; continue; } // la escopeta pasa a la mano que aprieta
-    if (root) { if (hover && !hover.e.closest('.lock')) { snd('close'); hover.e.click(); break; } } else { mx = W / 2; my = H / 2; fire(mx, my); }
+    if (root) { if (hover && !hover.e.closest('.lock')) { snd('ok'); hover.e.click(); break; } } else { mx = W / 2; my = H / 2; fire(mx, my); }
   }
   if (G.st === 'play' && !G.paused && !root) { const f = fogXY(aimW); wipe(f.x, f.y); }
 }
@@ -1432,7 +1523,7 @@ function update(dt, rd = dt) {
   if (G.st === 'menu') { G.next -= dt; if (G.next <= 0) { G.next = rnd(1.2, 2.6); if (birds.filter(b => b.st === 'fly').length < 5) { const c = plan(1); c.T = 7.5; c.wig = 2; launch(pick(['azulon', 'hembra', 'colorado', 'azulon', 'cerceta']), c); } } }
   weather(rd); for (const b of birds) stepBird(b, dt);
   stepBlast(dt); for (const b of birds) if (b.bomb && b.st !== 'off' && b.fuse) { b.fuse.scale.setScalar(rnd(.08, .2)); b.fuse.material.rotation = rnd(6); }
-  if ((chT -= dt) < 0) { chT = rnd(2, 7); if (!day.st) snd('chirp'); }
+  if ((chT -= dt) < 0) { chT = rnd(2, 7); if (!day.st && !ambV.viento) snd('chirp'); }
   for (let i = 0; i < FN; i++) { const f = FE[i]; if (f.l > 0) { f.l -= dt; const dr = 1 - Math.min(1, 2.6 * dt); f.v.multiplyScalar(dr); f.v.y -= 1.7 * dt; f.v.x += U.uWind.value * dt * 1.2; f.p.addScaledVector(f.v, dt); for (let k = 0; k < 3; k++) f.r[k] += f.w[k] * dt; dm.position.copy(f.p); if (dm.position.y < .02) dm.position.y = .02; dm.rotation.set(...f.r); dm.scale.setScalar(Math.max(.0001, f.s * Math.min(1, f.l * 2))); dm.updateMatrix(); featherI.setMatrixAt(i, dm.matrix); } else featherI.setMatrixAt(i, Z0); } featherI.instanceMatrix.needsUpdate = true;
   for (let i = 0; i < DN; i++) { const f = DR[i]; if (f.l > 0) { f.l -= dt; f.v.y -= 13 * dt; f.p.addScaledVector(f.v, dt); if (f.p.y < 0) f.l = 0; dm.position.copy(f.p); dm.rotation.set(0, 0, 0); dm.scale.set(f.s, f.s * (1 + Math.abs(f.v.y) * .18), f.s); dm.updateMatrix(); dropI.setMatrixAt(i, dm.matrix); } else dropI.setMatrixAt(i, Z0); } dropI.instanceMatrix.needsUpdate = true;
   for (const k of smokes) if (k.l > 0) { k.l -= dt; const q = 1 - k.l / k.L; k.s.position.addScaledVector(k.v, dt * (1 - q)); k.s.scale.setScalar(.06 + q * .34); k.s.material.opacity = .34 * (1 - q) ** 1.5; if (k.l <= 0) k.s.visible = false; }
@@ -1455,7 +1546,7 @@ function govern(raw) {
 function loop(t, frame) {
   const raw = clamp((t - last) / 1000, 0, .2); last = t; const dt = Math.min(raw, .04), pl = G.st === 'play' && !G.paused; if (pl !== live) { live = pl; $('game').style.setProperty('--r', pat().toFixed(1) + 'px'); document.body.classList.toggle('live', pl); if (pl && pc && mx > 0) aim(mx, my); }
   if (vr) vrFrame(frame, raw);
-  if (!G.paused) { let k = 1; if (G.frz > 0) { G.frz -= raw; k = .05; } else if (G.st === 'play' && (G.slow > 0 || G.fin > 0)) k = .42; update(dt * k, dt); } if (vr) vrAfter(raw); else govern(raw); draw(); /* en este orden: cambiar la resolución borra el lienzo */
+  if (!G.paused) { let k = 1; if (G.frz > 0) { G.frz -= raw; k = .05; } else if (G.st === 'play' && (G.slow > 0 || G.fin > 0)) k = .42; update(dt * k, dt); } if (vr) vrAfter(raw); else govern(raw); oir(raw); draw(); /* en este orden: cambiar la resolución borra el lienzo */
 }
 // primer dibujado de todo detrás de la pantalla de carga, para que no haya tirones al salir la primera ave
 function warm() {
@@ -1466,7 +1557,7 @@ resize();
 const boot = d => { if (d && d.n > 1) G.saved = { n: d.n, score: d.score, shots: d.shots, hits: d.hits, on: d.on ?? d.hits, pk: d.pk || {}, maxS: d.maxS, far: d.far, gun: GUNS[d.gun] ? d.gun : DB.gun }; menu(); warm(); $('load').remove(); last = performance.now(); R.setAnimationLoop(loop); vrOffer(); };
 const hot = window.claude?.hot; hot?.snapshot?.(() => G.mode === 'cla' && (G.st === 'play' || G.st === 'end') ? { n: G.st === 'end' ? G.n + 1 : G.n, score: G.st === 'end' ? G.score : G.rs, shots: G.shots, hits: G.hits, on: G.on, pk: G.pk, maxS: G.maxS, far: G.far, gun: G.gun } : {});
 if (hot?.ready) hot.ready(boot); else boot(hot?.data || {});
-if (location.hostname === 'localhost') window.marjal = { vrs: () => ({ vr, gunHand, center, W, H, lvl }), rig, hand, aimCam, R, panel, hits: () => hits, hudM, ring, G2: () => FT, setLvl, U, water, refl, fogV, cam0, reeds: REEDS, ac: () => [AC?.state, navigator.audioSession?.type, hush ? !hush.paused : null, IOS], out: () => OUT, GUNS, JOBS, jobs, job, purse, shop, errands, pay, dress, absorb, fixDB, menu, gear, explode, mist, fog, fogM, wipe, clearAt, callBirds, frenzy, TW, PK, zones, zoneAt, pat, resolve, reload, DB: () => DB, gift, startRun, mult, G, birds, fire, round, screen, update, draw, setDay, finish, launch, plan, scene, cam };
+if (location.hostname === 'localhost') window.marjal = { au: () => ({ AC, OUT, BUS, buf, vivas, avesV, ambV, lazo, crudo, snd, toca, oido, day, SITIO, S, Z }), vrs: () => ({ vr, gunHand, center, W, H, lvl }), rig, hand, aimCam, R, panel, hits: () => hits, hudM, ring, G2: () => FT, setLvl, U, water, refl, fogV, cam0, reeds: REEDS, ac: () => [AC?.state, navigator.audioSession?.type, hush ? !hush.paused : null, IOS], out: () => OUT, GUNS, JOBS, jobs, job, purse, shop, errands, pay, dress, absorb, fixDB, menu, gear, explode, mist, fog, fogM, wipe, clearAt, callBirds, frenzy, TW, PK, zones, zoneAt, pat, resolve, reload, DB: () => DB, gift, startRun, mult, G, birds, fire, round, screen, update, draw, setDay, finish, launch, plan, scene, cam };
 })();
 </script>
 </body>
