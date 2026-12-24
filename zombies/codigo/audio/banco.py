@@ -154,22 +154,15 @@ dg=LAV+'MissLavs Sounds/angerdog'
 for j,(k,a,b) in enumerate([(1,0,4),(2,0,4.4),(5,1.5,6)]):pon(f'perro{j}',eq(ld(f'{dg}{k}.ogg',a,b),'band',(250,1700)),.4,.1,-24,k=32)
 for j,(f,a,b) in enumerate([('C_18',0,None),('C_20',0,None),('C_17',0,None)]):
   x=ld(M+f'AK-47/{f}.wav');q=int(np.argmax(np.abs(x)>.3*np.abs(x).max()));pon(f'tiros{j}',eq(x[max(0,q-300):q+int(3.2*SR)],'band',(60,1300)),.8,.002,-24,k=32)
-# ---------- música: chelo y tambores ----------
+# ---------- susto (la banda sonora está en musica.py) ----------
 def capa(f,a,b,r=1):return ld(CH+f+'.wav',a,b,r=r)
-n=int(13*SR);c1=capa('C2 - Sustain 1',.4,4.2);c2=capa('C2 - Sustain 2',.4,4.2)
-d=estira(capa('C2 - Sustain 1',5,8.6),4.4);d2=estira(capa('C2 - Sustain 2',5,8.6,.75),3.6);d,d2=[eq(q,'low',900)[:n] for q in(d,d2)];m=min(len(d),len(d2));d,d2=d[:m],d2[:m];pon('dron',[bucle(U(d)+.8*U(d2),2.5),bucle(.8*U(d)+U(np.roll(d2,3000)),2.5)],obj=-22,stereo=True,k=48)
-pon('chelo0',capa('C2 - Pluck 1',0,1.1),.4,.001,-18);pon('chelo1',capa('G2 - Sforzando 1',0,1.3),.5,.002,-17)
-pon('tambor0',mix((U(ld(PER+'medieval_drum_24.wav')),1,0),(golpe(70,34,.05,.6),.8,0))[:int(1.5*SR)],.5,obj=-15);pon('tambor1',ld(PER+'medieval_drum_20.wav')[:int(.9*SR)],.4,obj=-17);pon('tambor2',ld(PER+'frame_drum_16.wav')[:int(.7*SR)],.3,obj=-19);pon('hierro0',ld(PER+'big_metal_rods.wav')[:int(1.1*SR)],.5,obj=-22)
 hh=TER+'/horror_hits_psychhead/Horror Hit Soundpack 1/Sound/Pitches/Mid/';hs=sorted(os.listdir(hh))
 pon('susto0',mix((U(ld(hh+[q for q in hs if q.startswith('Mid 10')][0])),1,0),(U(mix((capa('C2 - Sforzando 1',0,3),1,0),(capa('C2 - Sforzando 1',0,3,1.06),.9,.01),(capa('G2 - Sforzando 2',0,3,.94),.8,.0))),1,0),(U(ld(PER+'medieval_drum_24.wav')),.8,0))[:int(4*SR)],1.2,.001,-12)
-v=lambda f,r,t,g:(U(capa(f,.3,3.9,r)),g,t)
-pon('derrota0',mix((U(ld(PER+'medieval_drum_24.wav')),1,0),*[(fade(U(capa(f,.3,2.4,r)),.08,1.2),g,t) for f,r,t,g in(('C2 - Sustain 1',1,0,.8),('G2 - Sustain 1',.794,.05,.6),('C2 - Sustain 2',.944,1.3,.8),('G2 - Sustain 2',.707,1.35,.6),('C2 - Sustain 1',.75,2.6,1))],(U(ld(PER+'medieval_drum_24.wav')),.8,2.6)),1.5,.002,-14)
-pon('victoria0',mix((U(ld(PER+'medieval_drum_20.wav')),.8,0),*[(fade(U(capa(f,.3,2.6,r)),.05,1.1),g,t) for f,r,t,g in(('C2 - Sustain 1',1,0,.8),('G2 - Sustain 1',1,.02,.7),('D3 - Sustain 1',1.122,.45,.6),('A3 - Sustain 1',.891,.9,.6),('A3 - Sustain 2',1.189,1.35,.7),('C2 - Sustain 2',1,1.35,.8))]),1.4,.002,-14)
 # ---------- empaquetar ----------
 idx={};blob=b'';tot=0
 with tempfile.TemporaryDirectory() as t:
   for n,(y,k) in B.items():
-    st=y.ndim==2;d=(y.T if st else y).astype('<f4').tobytes();o=t+'/x.ogg';loop=n in('viento','lejos','fuego','motor','rodar','dron')
+    st=y.ndim==2;d=(y.T if st else y).astype('<f4').tobytes();o=t+'/x.ogg';loop=n in('viento','lejos','fuego','motor','rodar')
     subprocess.run(['ffmpeg','-v','error','-y','-f','f32le','-ar',str(SR),'-ac','2' if st else '1','-i','-','-c:a','libopus','-b:a',f'{k*(1.5 if st else 1):.0f}k','-map_metadata','-1',o],input=d,check=True)
     b=open(o,'rb').read();idx[n]=[len(blob),len(b)];blob+=b;tot+=len(y.T)/SR
 j=json.dumps(idx,separators=(',',':')).encode();open(OUT,'wb').write(struct.pack('<I',len(j))+j+blob)

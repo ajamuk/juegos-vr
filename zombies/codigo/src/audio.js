@@ -1,5 +1,5 @@
 // Sonido: grabaciones CC0 (assets/sonidos.bin, montado con audio/banco.py) colocadas en 3D alrededor de la cabeza,
-// eco según la calle, mezcla por grupos con limitador y música que sube con el peligro.
+// eco según la calle, mezcla por grupos con limitador y banda sonora por capas (assets/musica, compuesta con audio/musica.py).
 import {rnd,pick,clamp,lerp} from './util.js';
 import {initSint,sint,moan} from './sintetico.js';
 let A,mezcla,filtro,vol,fx,voces,amb,mus,eco,ecoG,listo=false,sinBanco=false;
@@ -18,7 +18,7 @@ export function initAudio(){
   vol=G(vG,A.destination);const lim=A.createDynamicsCompressor();lim.threshold.value=-5;lim.knee.value=4;lim.ratio.value=12;lim.attack.value=.001;lim.release.value=.09;lim.connect(G(.74,vol));
   mezcla=G(1,lim);filtro=A.createBiquadFilter();filtro.type='lowpass';filtro.frequency.value=20000;filtro.connect(mezcla);
   fx=G(1,filtro);voces=G(VOC,filtro);amb=G(1,filtro);mus=G(vM,filtro);
-  eco=A.createConvolver();ecoG=G(.9,filtro);eco.connect(ecoG);impulso();if(sinBanco)initSint(A,fx);if(listo)bucles()}
+  eco=A.createConvolver();ecoG=G(.9,filtro);eco.connect(ecoG);impulso();if(sinBanco)initSint(A,fx);if(listo)bucles();banda=G(1,mus);if(pide)tema(pide)}
 export const volumen=(v,m)=>{vG=v*v;vM=m*m;if(A){vol.gain.setTargetAtTime(vG,ahora(),.05);mus.gain.setTargetAtTime(vM,ahora(),.05)}};
 // eco: rebotes alternos entre las dos fachadas y cola difusa; en el cerro, casi nada y un rebote lejano
 function impulso(){if(!A)return;const sr=A.sampleRate,w=clamp(sala.ancho,7,40),t1=w/343,rt=sala.campo?.55:clamp(.8+w*.035,1,2),n=(sala.campo?.9:rt*1.05)*sr|0,ir=A.createBuffer(2,n,sr);
@@ -52,7 +52,7 @@ const CARGA={pistola:[['x_saca',.06],['x_mete',.5],['x_cierra',.88]],mp5:[['g_sa
 const SECO={pistola:'x_vacio',mp5:'g_vacio',ak:'c_vacio',escopeta:'o_vacio',m79:'x_vacio'};
 export function disparo(w,p){if(!listo){sfx(w);return}const[v,e]=POT[w]||POT.pistola,a=previo[w];
   if(a&&vivos.has(a)){const n=ahora();a.g.gain.setTargetAtTime(a.v*.22,n,.018)}             // en ráfaga, la cola anterior deja sitio al tiro nuevo
-  previo[w]=toca(w,{p,mano:1,v,eco:e,var:.035,pri:5});agacha(amb,.35,.12);agacha(mus,.55,.12,vM);agacha(voces,.7,.06,VOC);
+  previo[w]=toca(w,{p,mano:1,v,eco:e,var:.035,pri:5});agacha(amb,.35,.12);agacha(mus,.72,.1,vM);agacha(voces,.7,.06,VOC);
   if(w==='escopeta'){toca('o_abre',{p,mano:1,v:.8,at:.27,eco:.05,pri:4});toca('o_cierra',{p,mano:1,v:.8,at:.42,eco:.05,pri:4})}}
 export function recarga(w,p,seg){if(!listo){sfx('recarga');return}for(const[n,f]of CARGA[w]||[])toca(n,{p,mano:1,at:f*seg,eco:.04,var:.03,pri:4})}
 export const seco=(w,p)=>listo?toca(SECO[w],{p,mano:1,eco:.04,pri:4}):sfx('vacio');
@@ -64,10 +64,11 @@ export function habla(z,que='idle'){if(!A||A.state!=='running'||z.noHead&&que!==
   const muj=z.o.n==='mujer'||z.type==='gritona',gr=z.type==='jefe'||z.type==='bruto';let[n,r]=VOZ[z.type]||VOZ.caminante;if(muj&&n==='gem'){n='muj';r=1}
   if(!gr&&que!=='idle'){r=(muj?1.38:n==='gem'?.95:1)*(z.type==='hinchado'?.72:1);n=que==='ataca'?'ata':que==='muere'?'mue':'dol'}
   z.tono??=rnd(.93,1.07);if(z.voz&&vivos.has(z.voz)){if(que==='idle')return;para(z.voz,.05)}
+  if(que==='ataca')agacha(mus,.7,.5,vM);
   z.voz=toca(n,{p:z.headW,sigue:1,v:(que==='idle'?.85:1.15)*(gr?1.05:1),r:r*z.tono,var:.03,eco:.3,bus:voces,ref:z.type==='jefe'?6:3,pri:que==='idle'?2:3})}
 // ---------- efectos sueltos ----------
 const F={carne:{v:.62,pri:2},cabeza:{v:.9,pri:3},hueso:{v:.75,pri:3},tajo:{v:1,pri:3},metal:{v:.6,pri:2,eco:.35},suelo:{v:.45,pri:0,eco:.2},reventon:{v:1.2,pri:4,eco:.5,ref:4},explosion:{v:1.3,pri:5,eco:.7,ref:7,max:120,var:.06},grito:{v:1.2,pri:5,eco:.6,ref:5,max:90,var:.02,bus:'voces'},escupe:{v:1,pri:3},caja:{v:.8,eco:.1},
-  machete:{v:.8,eco:.05,var:.08},dano:{v:1,eco:.05,pri:5},vida:{v:1.1,eco:.2,pri:5},latido:{v:1,eco:0,var:.01,bus:'mezcla',pri:5},ui:{v:.6,eco:0,var:0,bus:'mezcla'},pasa:{v:.6,eco:0,var:.02,bus:'mezcla'},clic:{n:'c_sel',v:.8,eco:.04},susto:{v:1,eco:.2,var:.01,bus:'mus',pri:5},derrota:{v:1,eco:.15,var:0,bus:'mus',pri:5},victoria:{v:1,eco:.2,var:0,bus:'mus',pri:5},
+  machete:{v:.8,eco:.05,var:.08},dano:{v:1,eco:.05,pri:5},vida:{v:1.1,eco:.2,pri:5},latido:{v:1,eco:0,var:.01,bus:'mezcla',pri:5},ui:{v:.6,eco:0,var:0,bus:'mezcla'},pasa:{v:.6,eco:0,var:.02,bus:'mezcla'},clic:{n:'c_sel',v:.8,eco:.04},susto:{v:1,eco:.2,var:.01,bus:'mus',pri:5},
   paso:{v:.5,pri:0,eco:.12,max:16,ref:2},hierba:{v:.55,pri:0,eco:.05,max:14,ref:2},arrastra:{v:.4,pri:0,eco:.08,max:13,ref:2},pasazo:{v:.85,pri:3,eco:.4,max:50,ref:6},cae:{v:.8,pri:1,eco:.15,max:25},casq:{v:.55,pri:0,eco:.06,var:.1,ref:1.2,max:8}};
 const REP={carne:.045,metal:.05,cabeza:.05,hueso:.05,suelo:.06},hace={};   // una perdigonada cuenta como un golpe
 const BUS=n=>({voces,mus,mezcla})[n]||fx;
@@ -78,20 +79,31 @@ export function sfx(n,p,m=1){if(!A||A.state!=='running')return;if(!listo){if(sin
 // ---------- ambiente ----------
 let L=null,llegan=6;const fuegos=[];
 function bucle(n,to,v=0){const s=A.createBufferSource(),g=A.createGain();s.buffer=B[n];s.loop=true;g.gain.value=v;s.connect(g).connect(to);s.start(0,Math.random()*B[n].duration);return{s,g}}
-function bucles(){if(L)return;L={viento:bucle('viento',amb,.5),lejos:bucle('lejos',amb,.5),dron:bucle('dron',mus,0)};
+function bucles(){if(L)return;L={viento:bucle('viento',amb,.5),lejos:bucle('lejos',amb,.5)};
   const q=A.createPanner();q.panningModel='equalpower';q.refDistance=3;q.rolloffFactor=.6;q.connect(amb);L.q=q;L.motor=bucle('motor',q);L.rodar=bucle('rodar',amb);
   for(let i=0;i<2;i++){const h=A.createPanner();h.panningModel='HRTF';h.refDistance=1.6;h.rolloffFactor=1.3;h.connect(amb);const b=bucle('fuego',h);fuegos.push({q:h,g:b.g,p:null,t:0})}}
 export function lugar(o){sala={...sala,...o};fuegos.forEach(f=>f.p=null);impulso()}
-// ---------- música: compás de 16 semicorcheas programado con el reloj de audio ----------
-let paso=0,sig=0,ten=0;const NOTA=[0,0,1,0,0,-2,3,1];
-function musica(jugando,peligro,bpm){const n=ahora();ten+=(peligro-ten)*(peligro>ten?.02:.004);L.dron.g.gain.setTargetAtTime(jugando?.2+.2*ten:.4,n,.6);if(!jugando){sig=0;return}
-  if(sig<n){sig=n+.05;paso=0}
-  while(sig<n+.14){const i=paso%16,co=paso>>4,at=sig-n,o={bus:mus,at,eco:.1,var:.012},T=(k,v,r=1)=>toca(k,{...o,v:v*.72,r});
-    if(i===0||i===10)T('tambor0',i?.55:.8);if(ten>.15&&i%2===0&&(ten>.4||i%4===0))T('chelo0',.5+.3*ten,2**(NOTA[(i>>1)]/12)*(co%4===3?.944:1));
-    if(ten>.3&&(i===4||i===12||i===7))T('tambor1',i===7?.35:.7);if(ten>.5&&i%2)T('tambor2',i%4===3?.55:.3,1.1);if(ten>.62&&i===0)T('chelo1',.8,co%4===3?.707:.667);if(ten>.8&&(i===4||i===12))T('hierro0',.6);
-    paso++;sig+=60/bpm/4}}
+// ---------- banda sonora ----------
+// las partidas tienen tres capas del mismo largo que arrancan a la vez; el peligro sube y baja cada una sin cortar el tema
+const PZ={menu:{f:['menu'],v:.8},calles:{f:['calles_base','calles_media','calles_alta'],v:.75,c:240/126},avenidas:{f:['avenidas_base','avenidas_media','avenidas_alta'],v:.75,c:240/138},jefe:{f:['jefe'],v:.85,c:240/94},victoria:{f:['victoria'],v:1,luego:'menu'},derrota:{f:['derrota'],v:1,luego:'menu'}},
+  bajado={},abierto={};let banda,pide=null,suena=null,ten=0;
+const baja=f=>bajado[f]??=fetch(`assets/musica/${f}.ogg`).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(e=>{delete bajado[f];throw e});
+const abre=n=>abierto[n]??=Promise.all(PZ[n].f.map(async f=>A.decodeAudioData((await baja(f)).slice(0)))).catch(e=>{delete abierto[n];throw e});
+// descarga por adelantado, pieza a pieza, cuando el juego ya se puede usar
+export async function traeMusica(){try{for(const n of['menu','calles','jefe','victoria','derrota','avenidas'])for(const f of PZ[n].f)await baja(f)}catch{}}
+export async function tema(n){pide=n;if(!A||suena?.n===n)return;let b;try{b=await abre(n)}catch(e){console.warn('Sin música',n,e);return}if(pide!==n||suena?.n===n)return;
+  const P=PZ[n],t0=ahora()+.06,v=suena;let t=t0;if(v?.c&&P.c&&v.fin>t0)t=v.t0+Math.ceil((t0-v.t0)/v.c)*v.c;     // de la partida al jefe, en el siguiente compás
+  const g=G(P.v,banda),s={n,t0:t,c:P.c,g,fin:P.luego?t+b[0].duration:1e9,capas:b.map((x,i)=>{const q=A.createBufferSource(),h=G(i?0:1,g);q.buffer=x;q.loop=!P.luego;q.connect(h);q.start(t);return{q,h}})};
+  if(v)calla(v,t,P.luego?.12:v.c&&P.c?.15:.7);suena=s;ten=0;
+  // solo se quedan descodificadas la pieza actual y las cortas: ocupan mucha memoria
+  for(const k in abierto)if(k!==n&&PZ[k].f.length>1&&n!=='jefe')delete abierto[k];
+  if(P.luego)s.capas[0].q.onended=()=>{if(suena===s){suena=null;if(pide===n)tema(P.luego)}}}
+function calla(v,t,s){v.g.gain.setTargetAtTime(0,t,s);for(const c of v.capas){c.q.onended=null;try{c.q.stop(t+s*6)}catch{}}setTimeout(()=>v.g.disconnect(),(t-ahora()+s*6+.3)*1000)}
+const escalon=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)};
+function musica(jugando,peligro,dt){const n=ahora();ten+=(peligro-ten)*(1-Math.exp(-dt*(peligro>ten?1.1:.28)));banda.gain.setTargetAtTime(jugando||suena&&!suena.c?1:.4,n,.25);
+  if(suena?.capas.length>1){const[,m,a]=suena.capas;m.h.gain.setTargetAtTime(escalon(.12,.42,ten),n,.35);a.h.gain.setTargetAtTime(escalon(.42,.75,ten),n,.35)}}
 // ---------- cada fotograma ----------
-// e: {jugando, vel 0-1, vida, lento, peligro 0-1, bpm, motor: punto}
+// e: {jugando, vel 0-1, vida, lento, peligro 0-1, dt, motor: punto}
 export function escucha(p,f,e){if(!A)return;const l=A.listener,n=ahora();E.x=p.x;E.y=p.y;E.z=p.z;const h=Math.hypot(f.x,f.z)||1;DER.x=-f.z/h;DER.z=f.x/h;
   if(l.positionX){l.positionX.value=p.x;l.positionY.value=p.y;l.positionZ.value=p.z;l.forwardX.value=f.x;l.forwardY.value=f.y;l.forwardZ.value=f.z}else{l.setPosition(p.x,p.y,p.z);l.setOrientation(f.x,f.y,f.z,0,1,0)}
   if(!listo||A.state!=='running')return;
@@ -105,6 +117,6 @@ export function escucha(p,f,e){if(!A)return;const l=A.listener,n=ahora();E.x=p.x
   for(const x of fuegos)if(x.p&&!cerca.includes(x.p)){x.p=null;x.t=n+.5;x.g.gain.setTargetAtTime(0,n,.12)}
   for(const q of cerca)if(!fuegos.some(x=>x.p===q)){const x=fuegos.find(x=>!x.p&&x.t<n);if(x){x.p=q;pon(x.q,q);x.g.gain.setTargetAtTime(.9,n,.2)}}
   if(e.jugando&&n>llegan){llegan=n+rnd(7,15);const a=rnd(6.28),d=rnd(28,40),q={x:p.x+Math.cos(a)*d,y:p.y+3,z:p.z+Math.sin(a)*d},c=Math.random();toca(c<.4?'gem':c<.75?'perro':'tiros',{p:q,v:c<.4?2.2:2.6,r:c<.4?.85:1,eco:2.2,bus:amb,ref:6,max:80,pri:1})}
-  musica(e.jugando,e.peligro,e.bpm)}
+  musica(e.jugando,e.peligro,e.dt)}
 export const cuentaVoces=()=>vivos.size;
-export const grifo=()=>[A,vol];
+export const grifo=()=>[A,vol];export const queSuena=()=>suena&&[suena.n,+ten.toFixed(2),...suena.capas.map(c=>+c.h.gain.value.toFixed(2))];

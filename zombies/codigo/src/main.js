@@ -5,7 +5,7 @@ import {Horde,TYPES,BODIES,loadBodies} from './zombies.js';
 import {GUNS,ORDER,Hand,initGuns} from './guns.js';
 import {cargaMano} from './mano.js';
 import {coloca,dosManos,gestos,largo} from './manos.js';
-import {initAudio,cargaAudio,sfx,habla,disparo,recarga,seco,escucha,lugar,volumen,cuentaVoces,grifo} from './audio.js';
+import {initAudio,cargaAudio,sfx,habla,disparo,recarga,seco,escucha,lugar,volumen,cuentaVoces,grifo,tema,traeMusica,queSuena} from './audio.js';
 const $=i=>document.getElementById(i),V3=T.Vector3,NIV=13,SPEED=2.7,BED=.82,H=Math.PI/2,VIDAS=3;
 // ---------- progreso guardado ----------
 let save={max:1,best:{},seen:[],q:0,ang:0};try{const j=JSON.parse(localStorage.getItem('carreteraZ'));if(j&&j.max)save={max:clamp(j.max|0,1,NIV),best:j.best||{},seen:Array.isArray(j.seen)?j.seen:[],q:clamp(j.q|0,0,2),ang:clamp(j.ang|0,-40,40),angM:clamp(j.angM|0,-40,40),vol:clamp(+(j.vol??1)||0,0,1),mus:clamp(+(j.mus??.8)||0,0,1)}}catch{}
@@ -116,17 +116,18 @@ const tips=[];let fade=0,fadeTo=0,fadeFn=null;const cut=fn=>{fadeFn=fn;fadeTo=1}
 function clearAll(){decals.count=decI=0;ps.length=0;for(const k in zonas)zonas[k]=0;tips.length=0;horde.clear();slots.concat(bossSlot).forEach(s=>s.z0=null);crates.splice(0).forEach(c=>scene.remove(c.m));shotsFx.splice(0).forEach(c=>scene.remove(c.m))}
 function placeTruck(){truck.position.set(px(g.s),0,-g.s);truck.rotation.y=-Math.atan(slope(g.s));truck.updateMatrixWorld(true)}
 const have=n=>ORDER.filter(w=>GUNS[w].lvl<=n);
+const musicaDe=n=>n%2?'calles':'avenidas';
 function sonido(i){let a=0;for(let k=0;k<8;k++)a+=(hueco(g.len*k/8,1)+hueco(g.len*k/8,-1))/8;lugar({ancho:a,campo:!BIOMES[i].calle,fuegos:world.hogueras||[]})}
 function start(n){if(fadeFn)return;initAudio();sfx('ui');cut(()=>{
  clearAll();Object.assign(g,{mode:'play',n,s:0,v:0,life:100,lives:VIDAS,inv:0,slow:0,gore:0,score:0,combo:1,comboT:0,kills:0,heads:0,shots:0,hits:0,t:0,next:1.5,box:11,boss:false,res:null,len:Math.min(110,60+4*(n-1))*SPEED,d:1+(n-1)*.6});
  for(const w of ORDER)reserve[w]=GUNS[w].res;for(const h of Object.values(hands)){h.mags={};if(GUNS[h.w].lvl>n)h.set('pistola');else h.set(h.w)}
  const nw=ORDER.find(w=>GUNS[w].lvl===n&&n>1);if(nw)hands.right.set(nw);
- g.len=Math.min(g.len,tope(n-1));world.load(n-1,g.len);sonido(n-1);placeTruck();recenter(false);menu.visible=false;hud.visible=true;hudKey='';wrist.visible=true;banner('Nivel '+n+': '+BIOMES[n-1].name,nw?'Arma nueva: '+GUNS[nw].n:'Llega vivo al refugio')})}
-function toMenu(){if(fadeFn)return;sfx('ui');cut(()=>{clearAll();g.mode='menu';g.s=0;g.v=0;world.load(save.max-1,150);placeTruck();show(vMain)})}
+ g.len=Math.min(g.len,tope(n-1));world.load(n-1,g.len);sonido(n-1);tema(musicaDe(n));placeTruck();recenter(false);menu.visible=false;hud.visible=true;hudKey='';wrist.visible=true;banner('Nivel '+n+': '+BIOMES[n-1].name,nw?'Arma nueva: '+GUNS[nw].n:'Llega vivo al refugio')})}
+function toMenu(){if(fadeFn)return;sfx('ui');tema('menu');cut(()=>{clearAll();g.mode='menu';g.s=0;g.v=0;world.load(save.max-1,150);placeTruck();show(vMain)})}
 function pause(){if(g.mode!=='play')return;g.mode='pausa';show(vPause)}
 function resume(){sfx('ui');g.mode='play';menu.visible=false;hud.visible=true}
 function finish(win){g.mode='fin';g.wait=1.8;const acc=g.shots?Math.min(100,Math.round(g.hits/g.shots*100)):0;g.res={acc,stars:g.lives};g.win=win;
- if(win){g.score+=Math.round(g.life)*5+g.lives*500;for(const z of horde.list)if(!z.dead)kill(z,'blast');sfx('victoria');banner('¡Refugio!','');if(g.score>(save.best[g.n]||0)){save.best[g.n]=g.score;g.res.rec=true}if(g.n===save.max&&g.n<NIV){save.max++;const w=ORDER.find(w=>GUNS[w].lvl===g.n+1);if(w)g.res.gun=GUNS[w].n}store()}else sfx('derrota')}
+ if(win){g.score+=Math.round(g.life)*5+g.lives*500;for(const z of horde.list)if(!z.dead)kill(z,'blast');tema('victoria');banner('¡Refugio!','');if(g.score>(save.best[g.n]||0)){save.best[g.n]=g.score;g.res.rec=true}if(g.n===save.max&&g.n<NIV){save.max++;const w=ORDER.find(w=>GUNS[w].lvl===g.n+1);if(w)g.res.gun=GUNS[w].n}store()}else tema('derrota')}
 // ---------- centrar al jugador en la caja ----------
 const eu=new T.Euler(0,0,0,'YXZ');
 function recenter(yaw){if(!inXR()){rig.position.set(0,BED,0);rig.rotation.y=0;return}
@@ -143,7 +144,7 @@ function hurt(d,from,bilis){if(g.mode!=='play'||g.inv>0)return;g.life-=d;const u
   for(const z of horde.list){if(z.dead||z.pos.distanceTo(truck.position)>5)continue;freeSlot(z);z.stun=2.2;z.hit=1;A.copy(z.pos).sub(truck.position).setY(0).normalize();z.vx=A.x*5;z.vz=A.z*5;if(z.type!=='jefe')damage(z,45,'torso',z.neckW.clone(),A.clone())}}}
 function freeSlot(z){if(z.slot){z.slot.z0=null;z.slot=null}}
 function kill(z,how,dir){z.dead=.001;freeSlot(z);charco(z.pos.x,z.pos.z,z.k*rnd(1,1.5),z.t.tint&&z.type!=='jefe'?'#1c2606':'#240202');
- if(z.type==='jefe'){g.slow=1.3;boom(z.neckW,2.4);sfx('cabeza',z.neckW)}
+ if(z.type==='jefe'){g.slow=1.3;if(g.mode==='play')tema(musicaDe(g.n));boom(z.neckW,2.4);sfx('cabeza',z.neckW)}
  else if(z.type==='hinchado'&&how!=='callado'){const p=z.hipW.clone().lerp(z.neckW,.5);for(const l of['head','armL','armR','legL','legR'])if(z.o.J&&horde.cut(z,l,false,{x:rnd(-1,1),z:rnd(-1,1)}))g.gore++;z.b.hips.scale.setScalar(1e-4);z.bl=0;for(let i=0;i<5;i++)sangre(p,null,12,i%2?ROJO:VERDE);for(let i=0;i<6;i++)part(p,{c:i%2?ROJO:VERDE,s:.35,gr:1.6,t:.7,a:.7,dr:2,...spread(1.6)});charco(z.pos.x,z.pos.z,3.2);sfx('reventon',p);
   for(const o of[...horde.list])if(!o.dead&&o.neckW.distanceTo(p)<3.4)damage(o,130,'blast',o.neckW.clone(),A.copy(o.pos).sub(z.pos).normalize().clone());camera.getWorldPosition(E);if(E.distanceTo(p)<3.6)hurt(18,p,true)}
  if(how==='blast'){z.vy=rnd(2.5,4.5);A.copy(z.pos).sub(truck.position).setY(0).normalize();z.vx=A.x*3;z.vz=A.z*3}else if(dir){z.vx=dir.x*1.7;z.vz=dir.z*1.7}}
@@ -271,7 +272,7 @@ function step(dt){
  if(!inXR()&&desk())deskView(dt);
  if(play){
   if((g.next-=dt)<0&&g.s<g.len-18){const alive=horde.list.reduce((a,z)=>a+!z.dead,0);g.next=Math.max(.7,1.85-.13*g.d)*rnd(.6,1.3)*(1+.45*Math.sin(g.t*.35));if(alive<Math.min(12,6+g.d))spawnOne()}
-  if([5,10,13].includes(g.n)&&!g.boss&&g.s>g.len*.5){g.boss=true;const s=g.s-24;horde.spawn('jefe',px(s),-s,g.n===5?1:g.n===10?1.5:1.8);banner('¡Detrás de ti!','Viene el gigante');sfx('susto')}
+  if([5,10,13].includes(g.n)&&!g.boss&&g.s>g.len*.5){g.boss=true;const s=g.s-24;horde.spawn('jefe',px(s),-s,g.n===5?1:g.n===10?1.5:1.8);banner('¡Detrás de ti!','Viene el gigante');sfx('susto');tema('jefe')}
   if((g.box-=dt)<0&&g.s<g.len-40){g.box=rnd(12,17);const vida=g.lives<VIDAS&&!g.extra&&Math.random()<.35,med=vida||g.life<70&&Math.random()<.65||g.n===1,s=g.s+38,ld=pick([-1,1]),o=ld*Math.min(rnd(3.6,5),hueco(s,ld)-.7),m=new T.Mesh(med?medGeo:ammoGeo,cajaM);if(vida)g.extra=true;m.scale.setScalar(vida?1.25:1);m.position.set(px(s)+o,cajaY(),-s);scene.add(m);crates.push({m,med,vida,s})}
   if((g.comboT-=dt)<0)g.combo=1;
   if(g.s>=g.len)finish(true);
@@ -301,7 +302,7 @@ function step(dt){
    const a=p.a*Math.min(1,p.t/p.t0*1.6);ip.set([p.x,p.y,p.z,p.s],n*4);ic.set([p.r,p.vd,p.b,a],n*4);ik.set([p.k,p.add,p.rot,p.st],n*4);n++}pg.instanceCount=n;pa.forEach(a=>{a.needsUpdate=true})}
  {let n=0;for(let i=casq.length;i--;){const c=casq[i];c.t-=dt;if(c.t<0){casq.splice(i,1);continue}if(!c.son&&c.t<.62){c.son=1;sfx('casq',c.p)}c.v.y-=9*dt;c.p.addScaledVector(c.v,dt);c.r+=dt*14;cas.setMatrixAt(n++,M4.makeRotationFromEuler(new T.Euler(c.r,c.r*.6,0)).setPosition(c.p))}cas.count=n;if(n)cas.instanceMatrix.needsUpdate=true}
  for(const t of tracers)if(t.visible&&(t.life-=dt)<0)t.visible=false;
- camera.getWorldPosition(E);camera.getWorldDirection(fw);escucha(E,fw,{jugando:play,vel:run?g.v/SPEED:0,vida:g.life,lento:play&&g.slow>0,peligro:play?aviso():0,bpm:92+g.n*3,motor:truck.localToWorld(cabina.set(0,1,-3.6))});
+ camera.getWorldPosition(E);camera.getWorldDirection(fw);escucha(E,fw,{jugando:play,vel:run?g.v/SPEED:0,vida:g.life,lento:play&&g.slow>0,peligro:play?aviso():0,dt:real,motor:truck.localToWorld(cabina.set(0,1,-3.6))});
 }
 const cajaM=mat('Lambert'),bl={c:'#d9d8d2',t:TX.chapa,s:1.2,k:.25},rj={c:'#b8140c',k:.7};
 const medGeo=join([P(box(.62,.46,.3),bl),P(box(.64,.05,.32),{c:'#8d8c86',y:.1}),P(box(.2,.05,.05),{c:'#333',y:.27}),...[.155,-.155].flatMap(z=>[P(box(.3,.1,.012),{...rj,z,y:-.05}),P(box(.1,.3,.012),{...rj,z,y:-.05})])]);
@@ -314,13 +315,13 @@ function aplica(){horde.near=[150,40,12][save.q];world.quality=save.q}aplica();
 renderer.setAnimationLoop(t=>{const dt=Math.min(.05,(t-last)/1000||.011);last=t;calidad(dt);if(!window.__hold)step(dt);renderer.render(scene,camera)});
 // ---------- arranque ----------
 horde.warm();world.load(save.max-1,150);placeTruck();world.update(0);show(vMain);scene.traverse(o=>{if(o.isSkinnedMesh)o.visible=true});camera.updateMatrixWorld(true);renderer.compile(scene,camera);scene.traverse(o=>{if(o.isSkinnedMesh)o.visible=false});$('carga').hidden=true;
-const vr=$('vr'),av=$('av');menu.visible=false;
+const vr=$('vr'),av=$('av');menu.visible=false;traeMusica();
 async function check(){let ok=false,why='';if(!navigator.xr)why=isSecureContext?'Este navegador no admite realidad virtual. Abre esta misma dirección en el navegador de las Pico 4, o juega aquí con el ratón.':'La realidad virtual necesita una dirección que empiece por https.';else try{ok=await navigator.xr.isSessionSupported('immersive-vr');if(!ok)why='No hay gafas conectadas a este navegador. Abre esta misma dirección en las Pico 4, o juega aquí con el ratón.'}catch{why='La página está dentro de un marco que bloquea la realidad virtual. Ábrela en su propia dirección.'}vr.disabled=!ok;vr.textContent=ok?'Entrar en VR':'VR no disponible aquí';av.textContent=why}
 $('pc').disabled=false;check();navigator.xr?.addEventListener?.('devicechange',check);
-vr.onclick=async()=>{initAudio();vr.disabled=true;try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
+vr.onclick=async()=>{initAudio();if(g.mode==='menu')tema('menu');vr.disabled=true;try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
   let ref='local-floor';try{await s.requestReferenceSpace(ref)}catch{ref='local'}renderer.xr.setReferenceSpaceType(ref);
   s.addEventListener('visibilitychange',()=>{if(s.visibilityState!=='visible')pause()});s.addEventListener('end',()=>{pause();rig.position.set(0,BED,0);rig.rotation.y=0;$('ini').hidden=false;menu.visible=false;hands.right.g.removeFromParent();hands.left.g.removeFromParent();for(const h of Object.values(hands))h.on=h.dos=h.trig=false,h.apoya=null;check();vr.textContent='Entrar en VR'});
   await renderer.xr.setSession(s);for(const h of Object.values(hands)){h.g.visible=true}$('ini').hidden=true;xrWait=12;if(g.mode==='pausa')show(vPause);else if(g.mode==='menu')show(vMain);else menu.visible=true}catch(e){av.textContent='No se ha podido entrar en VR: '+e.message;vr.disabled=false}};
-$('pc').onclick=()=>{initAudio();$('ini').hidden=true;hands.right.edge=false;if(g.mode==='pausa')show(vPause);else if(g.mode==='menu')show(vMain);else menu.visible=true};
+$('pc').onclick=()=>{initAudio();if(g.mode==='menu')tema('menu');$('ini').hidden=true;hands.right.edge=false;if(g.mode==='pausa')show(vPause);else if(g.mode==='menu')show(vMain);else menu.visible=true};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!inXR())pause()});
-if(new URLSearchParams(location.search).has('test'))window.__g={g,horde,hands,step,start,camera,scene,renderer,world,save,fire,truck,rig,mouse,reserve,slots,crates,btns:()=>btns,grifo,cuentaVoces,pause,resume,menu,hurt,damage,banner,spawnOne,ps,recenter,render:()=>renderer.render(scene,camera)};
+if(new URLSearchParams(location.search).has('test'))window.__g={g,horde,hands,step,start,camera,scene,renderer,world,save,fire,truck,rig,mouse,reserve,slots,crates,btns:()=>btns,grifo,cuentaVoces,queSuena,pause,resume,menu,hurt,damage,banner,spawnOne,ps,recenter,render:()=>renderer.render(scene,camera)};
