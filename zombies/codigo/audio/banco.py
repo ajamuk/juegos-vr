@@ -50,18 +50,51 @@ def bucle(x,c=1.5):                                      # une el final con el p
 def golpe(f0,f1,t,d):                                    # pegada grave
   n=int(d*SR);s=np.arange(n)/SR;f=f1+(f0-f1)*np.exp(-s/t);return np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-s*4.2/d)
 
-# ---------- disparos: toma cercana + toma media (aire) + pegada grave ----------
+# ---------- disparos ----------
+# Tomas reales en estéreo grabadas DETRÁS del tirador (lo que oye quien dispara) y, encima, la misma ráfaga en el micrófono cercano.
+# Sin golpes sintéticos ni distorsión. En el campo de tiro el talud devuelve el sonido unos 140 ms después y deja un hueco:
+# parecería un segundo disparo. Se corta el hueco y el retumbar real se pega al estallido, que es lo que pasa entre fachadas.
 P=ARM+'/Prepared SFX/';M=ARM+'/Master Tracks/'
-def tiro(n,cerca,media,sub,largo,cola,agudo=0,obj=-9):
-  for j,(f,t,ch) in enumerate(cerca):
-    mf,mt=media[j%len(media)];a=ld(P+f,t-.004,t+largo,ch);b=ld(P+mf,mt-.004,mt+largo,j%2)
-    s=golpe(*sub);x=mix((cae(U(a),cola,.05),1,0),(cae(eq(U(b),'low',5200),cola*1.25,.03),.42,.007),(s,1.5,.002))
-    x=shelf(eq(x,'high',38),3500,agudo);x=sat(x/np.abs(x).max(),1.7);pon(f'{n}{j}',x,.12,.0005,obj,k=80)
-tiro('pistola',[('Walther PPQ/X_39P.wav',1.41,0),('Walther PPQ/X_39P.wav',6.44,1),('Walther PPQ/X_39P.wav',10.66,0),('1911/A_42P.wav',.94,1)],[('Walther PPQ/X_31P.wav',1.09),('Walther PPQ/X_31P.wav',5.24)],(170,62,.02,.13),.75,.9,1)
-tiro('mp5',[('Carl Gustav M45/G_31P.wav',.31,0),('Carl Gustav M45/G_31P.wav',3.5,1),('Carl Gustav M45/G_31P.wav',6.73,0),('Carl Gustav M45/G_31P.wav',3.5,0)],[('Carl Gustav M45/G_20P.wav',.35),('Carl Gustav M45/G_20P.wav',2.26),('Carl Gustav M45/G_20P.wav',5.27)],(190,75,.015,.09),.5,.55,2,-11)
-tiro('ak',[('AK-47/C_28P.wav',.61,0),('AK-47/C_28P.wav',3.26,1),('AK-47/C_28P.wav',6.02,0),('AK-47/C_28P.wav',9.16,1)],[('AK-47/C_31P.wav',.34),('AK-47/C_31P.wav',4.4)],(150,52,.025,.16),.8,.85,0,-9)
-tiro('escopeta',[('Nova/O_21P.wav',.43,0),('Nova/O_21P.wav',3.47,1),('CD/H_21P.wav',.46,0)],[('Nova/O_17P.wav',.69),('Nova/O_17P.wav',3.71)],(120,40,.045,.3),1.2,1.3,0,-7.5)
-e=ld(P+'CD/H_16P.wav',.605,1.3,0);pon('m790',mix((cae(eq(U(e),'low',1100,3),.6,.02),1,0),(golpe(210,70,.03,.22),2.2,0),(U(ld(M+'Charles Daly/H_0.wav',1.42,1.6)),.25,.02)),.1,obj=-11)
+from scipy.ndimage import maximum_filter1d,gaussian_filter1d
+def limita(x,t=.93,h=48):                                # ganancia común a los dos canales, sin tocar la forma de la onda
+  e=np.abs(x).max(0);g=np.minimum(1,t/np.maximum(maximum_filter1d(e,2*h+1),1e-9));return np.clip(x*gaussian_filter1d(g,h/3),-t,t)
+def oido(x):return max(rms(eq(eq(c,'high',260,4),'low',12000),.1) for c in x)   # lo que deja pasar un altavoz pequeño
+def acerca(x,ratio,tope):                                # sube lo flojo respecto a lo fuerte
+  e=np.sqrt(np.convolve((x*x).mean(0),np.ones(96)/96,'same'));k=np.exp(-1/(.03*SR));o=np.empty(len(e));v=0.
+  for i,q in enumerate(e):v=q if q>v else v*k+q*(1-k);o[i]=v
+  g=np.minimum((o.max()/np.maximum(o,1e-9))**(1-1/ratio),10**(tope/20));return x*gaussian_filter1d(g,40)
+def inicios(f):                                          # todos los tiros de una toma
+  x=np.abs(ld(f));l=[];i=0;u=x.max()*.45
+  w=np.where(x>u)[0]
+  for q in w:
+    if not l or q-l[-1]>1.5*SR:l.append(int(q))
+  return [q-int(np.argmax(x[max(0,q-200):q+1]>x[max(0,q-200):q+400].max()*.12)*-1+min(q,200)) for q in l]
+def tiro(n,tomas,largo,obj,retumba=-7,t60=1.,graves=5,agudos=0,cerca=.35,r=1,corte=None):
+  j=0
+  for det,cer in tomas:
+    ia,ib=inicios(M+det+'.wav'),inicios(M+cer+'.wav') if cer else []
+    for q,i in enumerate(ia):
+      L=int(largo*r*SR);x=np.stack([ld(M+det+'.wav',ch=c)[max(0,i-24):i+L] for c in(0,1)])
+      if cer:
+        k=ib[min(q,len(ib)-1)];z=np.stack([ld(M+cer+'.wav',ch=c)[max(0,k-24):k+L] for c in(0,1)]);m=min(x.shape[1],z.shape[1]);x=x[:,:m]/np.abs(x).max()+cerca*z[:,:m]/np.abs(z).max()
+      if r!=1:x=np.stack([tono(c,r) for c in x])
+      e=np.sqrt(np.convolve((x*x).mean(0),np.ones(480)/480,'same'));u=int(.1*SR/r);v=int(.3*SR/r);c=u+int(np.argmax(e[u:v]>e[u:v].max()*.7))
+      es=acerca(x[:,:int(.06*SR/r)],1.7,14);es*=np.minimum(1,((es.shape[1]-np.arange(es.shape[1]))/(.035*SR/r)).clip(0));es/=rms(es.mean(0),.02)
+      co=x[:,c:];w=np.sqrt(np.convolve((co*co).mean(0),np.hanning(720)/np.hanning(720).sum(),'same'));co=co/np.maximum(w,w.max()*1e-3);co/=rms(co.mean(0),.05);t=np.arange(co.shape[1])/SR;ag=np.stack([eq(c,'high',2200,1) for c in co]);co=((co-ag)+ag*10**(-3*t/t60*1.1))*np.minimum(1,t/.012)*10**(-3*t/t60);d=int(.014*SR)   # los agudos se apagan antes
+      x=np.zeros((2,d+co.shape[1]));x[:,:es.shape[1]]+=es[:,:x.shape[1]];x[:,d:]+=co*10**(retumba/20);x=np.stack([shelf(shelf(eq(c,'high',45),-160,graves),3500,agudos) for c in x])
+      if corte:x=np.stack([eq(c,'low',corte) for c in x])
+      m=x.shape[1];t=np.arange(m)/SR;x=x*np.minimum(1,((m/SR-t)/(m/SR*.55)).clip(0))**1.5;x/=np.abs(x).max();g=1.
+      for _ in range(12):
+        y=limita(x*g);d=obj-20*np.log10(oido(y))
+        if abs(d)<.15:break
+        g*=10**(d/20)
+      B[f'{n}{j}']=(y,96);print(f'{n}{j}','limita %.1f dB  oído %.1f'%(20*np.log10(g/.93),20*np.log10(oido(y))));j+=1
+G='Carl Gustav M45_Swedish K/G_'
+tiro('pistola',[('Walther PPQ/X_40','Walther PPQ/X_41'),('Walther PPQ/X_38','Walther PPQ/X_39')],1.1,-13,-8,1.05,graves=7)
+tiro('subfusil',[(G+'32',G+'31'),(G+'26',G+'25')],.8,-13.5,-12.5,.6,graves=7)
+tiro('ak',[('AK-47/C_42','AK-47/C_28')],1.2,-12,-9.5,1.1,graves=8,agudos=2)
+tiro('escopeta',[('Nova/O_20','Nova/O_21'),('Charles Daly/H_20','Charles Daly/H_21')],1.7,-11,-6,1.6,graves=9)
+tiro('granada',[('Charles Daly/H_18',None)],.9,-13,-10,.8,graves=9,r=.62,corte=1500)
 # ---------- mecánica ----------
 G='Carl Gustav M45_Swedish K/G_'
 def mec(n,f,a,b,obj=-19,r=1,hp=90):pon(n,eq(ld(M+f+'.wav',a-.012,b+.09,r=r),'high',hp),.07,.002,obj)
@@ -127,6 +160,7 @@ def busca(d,k):
     for q in sorted(f):
       if k in q:return os.path.join(r,q)
   raise SystemExit('no está '+k)
+for j in range(2):pon(f'acierto{j}',mix((U(eq(ld(KI+f'impactPunch_heavy_00{j}.ogg',r=1.25),'high',220)),1,0),(cae(U(eq(ld(ML+f'Slap the Melon {j+1}.wav'),'high',900)),.16),.8,0)),.05,obj=-15)   # confirma que el tiro ha dado
 pon('ui0',ld(busca(KU,'confirmation_001')),.05,obj=-20);pon('pasa0',ld(busca(KU,'tick_001')),.02,obj=-27)
 # ---------- pasos ----------
 for j in range(5):pon(f'paso{j}',mix((U(ld(KI+f'footstep_concrete_00{j}.ogg',r=.85)),1,0),(U(eq(ld(KI+f'footstep_carpet_00{(0,1,3)[j%3]}.ogg'),'high',300)),.5,.02)),.05,obj=-20)

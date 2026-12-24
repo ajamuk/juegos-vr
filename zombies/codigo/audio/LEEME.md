@@ -21,3 +21,9 @@ Páginas originales: opengameart.org/content/zombies-sound-pack, /zombie-moans, 
     python3 -I musica.py VSCO EFECTOS ../../assets/musica [carpeta para WAV]
 
 Todas las piezas usan el mismo tema (`TEMA` y `PUENTE`, notas MIDI) sobre la cadencia andaluza. `calles` y `avenidas` salen en tres capas iguales de largo.
+
+## Disparos
+
+Salen de las tomas estéreo «behind shooter» de la biblioteca (detrás del tirador) mezcladas con el micrófono cercano de la misma ráfaga: Walther PPQ, Carl Gustav M45, AK-47, Benelli Nova y Charles Daly. No llevan golpes sintéticos ni distorsión. El eco del talud, que llega unos 140 ms tarde, se pega al estallido para que no parezca un segundo tiro.
+En el juego van por su propio grupo, fuera del limitador común. Los nombres de los sonidos no pueden acabar en cifra (`mp5`, `m79`): se confunden con el número de variante y no suenan.
+Comprobar con `pruebas/vibra.mjs` (gatillo en gafas simuladas: sonido, pulsos y retroceso) y `pruebas/tiros.py` (nivel frente al resto).

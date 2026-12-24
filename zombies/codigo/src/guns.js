@@ -5,12 +5,12 @@ import {P,join,box,cyl,perfil,mat,canvasTex,TX} from './util.js';
 const H=Math.PI/2;
 // daño por bala, cadencia (s), cargador, reserva, recarga (s), nivel en que se consigue
 export const GUNS={
- pistola:{n:'Glock 17',dmg:34,cd:.15,mag:17,res:Infinity,rel:1.1,lvl:1,sp:.004,pel:1,muz:[0,.0645,-.158],vib:.5,back:.036,fuerza:.35},
- machete:{n:'Machete',dmg:80,cd:.38,mag:Infinity,res:Infinity,rel:0,lvl:1,melee:true,muz:[0,.015,-.5],vib:.8,fuerza:.8},
- escopeta:{n:'Remington 870',dmg:26,cd:.72,mag:6,res:30,rel:1.7,lvl:2,sp:.05,pel:9,muz:[0,.062,-.66],vib:1,back:-.075,fuerza:1},
- mp5:{n:'MP5',dmg:23,cd:.08,mag:30,res:180,rel:1.4,lvl:3,sp:.016,pel:1,auto:true,muz:[0,.069,-.385],vib:.35,back:.03,fuerza:.3},
- ak:{n:'AK-47',dmg:46,cd:.11,mag:30,res:120,rel:1.7,lvl:4,sp:.02,pel:1,auto:true,muz:[0,.075,-.62],vib:.6,back:.05,fuerza:.65},
- m79:{n:'M79',dmg:300,cd:.8,mag:1,res:12,rel:1.5,lvl:5,nade:true,muz:[0,.06,-.42],vib:1,back:0,fuerza:1}};
+ pistola:{n:'Glock 17',dmg:34,cd:.15,mag:17,res:Infinity,rel:1.1,lvl:1,sp:.004,pel:1,muz:[0,.0645,-.158],vib:[[1,90],[.4,70,95]],back:.036,sube:13,atras:.05},
+ machete:{n:'Machete',dmg:80,cd:.38,mag:Infinity,res:Infinity,rel:0,lvl:1,melee:true,muz:[0,.015,-.5],sube:0,atras:0},
+ escopeta:{n:'Remington 870',dmg:26,cd:.72,mag:6,res:30,rel:1.7,lvl:2,sp:.05,pel:9,muz:[0,.062,-.66],vib:[[1,170],[.6,110,175],[.7,45,290],[.9,60,430]],back:-.075,sube:21,atras:.11},
+ mp5:{n:'MP5',dmg:23,cd:.08,mag:30,res:180,rel:1.4,lvl:3,sp:.016,pel:1,auto:true,muz:[0,.069,-.385],vib:[[.85,75]],back:.03,sube:3.4,atras:.02},
+ ak:{n:'AK-47',dmg:46,cd:.11,mag:30,res:120,rel:1.7,lvl:4,sp:.02,pel:1,auto:true,muz:[0,.075,-.62],vib:[[1,105]],back:.05,sube:6,atras:.036},
+ m79:{n:'M79',dmg:300,cd:.8,mag:1,res:12,rel:1.5,lvl:5,nade:true,muz:[0,.06,-.42],vib:[[1,200],[.55,140,205]],back:0,sube:19,atras:.1}};
 export const ORDER=Object.keys(GUNS);
 const cm=l=>l.map(([a,b])=>[a/100,b/100]),pr=(l,w,b,o)=>P(perfil(cm(l),w/100,b/100,2),o);
 const tub=(r,a,b,y,o,n=14,r2=r)=>P(cyl(r2/100,r/100,(b-a)/100,n),{rx:-H,z:-(a+b)/200,y:y/100,liso:1,...o});
@@ -54,10 +54,13 @@ export class Hand{ // lo que lleva una mano: arma con piezas móviles, guante, l
   const ft=canvasTex(128,128,(x)=>{const g=x.createRadialGradient(64,64,2,64,64,62);g.addColorStop(0,'#fff');g.addColorStop(.2,'#ffe9a8');g.addColorStop(.45,'rgba(255,150,40,.6)');g.addColorStop(1,'rgba(255,90,10,0)');x.fillStyle=g;x.beginPath();for(let i=0;i<22;i++){const a=i/22*6.283,r=i%2?22:62-Math.random()*22;x.lineTo(64+Math.cos(a)*r,64+Math.sin(a)*r)}x.fill()});
   this.flash=new T.Group();const fm=new T.MeshBasicMaterial({map:ft,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false,side:T.DoubleSide,color:'#ffffff'});const p1=new T.Mesh(new T.PlaneGeometry(.26,.26),fm),p2=new T.Mesh(new T.PlaneGeometry(.34,.14),fm),p3=p2.clone();p2.rotation.set(H,0,H);p2.position.z=-.1;p3.rotation.set(0,H,0);p3.position.z=-.1;this.flash.add(p1,p2,p3);this.flash.visible=false;this.g.add(this.flash);
   this.tex=canvasTex(192,96);this.label=new T.Mesh(new T.PlaneGeometry(.075,.0375),new T.MeshBasicMaterial({map:this.tex,transparent:true,fog:false}));this.label.position.set(side==='left'?.07:-.07,.075,.03);this.label.rotation.x=-.45;this.g.add(this.label);
-  this.muz=new T.Vector3();this.mags={};this.cd=0;this.rel=0;this.kick=0;this.sl=0;this.prev=new T.Vector3();this.speed=0;this.key='';this.set('pistola')}
+  this.muz=new T.Vector3();this.mags={};this.cd=0;this.rel=0;this.rx=this.rv=this.rz=this.rw=this.ry=0;this.sl=0;this.prev=new T.Vector3();this.speed=0;this.key='';this.set('pistola')}
  set(w){this.w=w;this.G=GUNS[w];const p=G[w];this.body.geometry=p.body;this.slide.visible=!!p.slide;if(p.slide)this.slide.geometry=p.slide;this.mag.visible=!!p.mag;if(p.mag)this.mag.geometry=p.mag;this.mano.pose(AGARRE[w]);if(AGARRE[w].apoyo)this.otra.pose(AGARRE[w].apoyo);this.muz.set(...this.G.muz);this.laser.position.copy(this.muz);this.flash.position.copy(this.muz);this.rel=0;this.cd=.2;this.pumpT=0;if(this.mags[w]===undefined)this.mags[w]=this.G.mag}
- anim(dt){const G=this.G,f=this.dos?.5:1;this.mano.gatillo(this.tira||0);this.otra.visible=!!this.dos;this.kick=Math.max(0,this.kick-dt*8);this.sl=Math.max(0,this.sl-dt*(this.w==='escopeta'?2.4:14));const k=this.kick*this.kick,r=this.rel>0?1-this.rel/G.rel:0;
-  this.kickG.position.z=k*.045*(.5+G.fuerza);this.kickG.position.y=k*.012*f;this.kickG.rotation.x=k*.3*f*G.fuerza+(r?Math.sin(Math.PI*r)*.55:0);this.kickG.rotation.z=r?Math.sin(Math.PI*r)*(this.side==='left'?.4:-.4):0;
+ golpea(){const G=this.G;this.rv+=G.sube*.0175*42;this.rw+=G.atras*50;this.ry+=(Math.random()-.5)*G.sube*.012}
+ anim(dt){const G=this.G,f=this.dos?.6:1;this.mano.gatillo(this.tira||0);this.otra.visible=!!this.dos;this.sl=Math.max(0,this.sl-dt*(this.w==='escopeta'?2.4:14));const r=this.rel>0?1-this.rel/G.rel:0;
+  // retroceso: muelle que recibe un empujón en cada tiro; en ráfaga se acumula. Solo mueve el arma que se ve, no la puntería
+  for(let t=Math.min(dt,.1);t>0;t-=.008){const s=Math.min(t,.008);this.rv+=(-420*this.rx-26*this.rv)*s;this.rx+=this.rv*s;this.rw+=(-520*this.rz-32*this.rw)*s;this.rz+=this.rw*s}this.ry*=Math.exp(-dt*9);
+  this.kickG.position.z=this.rz;this.kickG.position.y=this.rx*.05;this.kickG.rotation.y=this.ry;this.kickG.rotation.x=this.rx*f+(r?Math.sin(Math.PI*r)*.55:0);this.kickG.rotation.z=r?Math.sin(Math.PI*r)*(this.side==='left'?.4:-.4):0;
   const empty=G.back>0&&this.mags[this.w]===0&&this.rel<=.15;let b=G.back>0?(empty?1:Math.min(1,this.sl*2)):Math.sin(Math.PI*Math.min(1,this.sl*1.15));if(r>.85&&G.back>0)b=Math.sin((r-.85)/.15*Math.PI);this.slide.position.z=this.w==='escopeta'?Math.abs(G.back)*b:(G.back||0)*b;
   this.slide.rotation.x=0;this.slide.position.y=0;this.otra.position.z=this.w==='escopeta'?this.slide.position.z:0;if(this.w==='m79'&&r){const a=Math.sin(Math.PI*r)*.6;this.slide.rotation.x=-a;this.slide.position.set(0,-Math.sin(a)*.08*1,-.0)}else this.slide.position.x=0;
   if(this.w==='m79')this.mag.visible=r>.3&&r<.7;else if(this.mag.visible!==undefined&&r){const out=r<.45?r/.45:1-(r-.45)/.35;const o=Math.max(0,Math.min(1,out));this.mag.position.set(0,-o*.3,o*.05)}else this.mag.position.set(0,0,0)}

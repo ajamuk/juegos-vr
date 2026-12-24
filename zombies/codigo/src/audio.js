@@ -2,20 +2,24 @@
 // eco según la calle, mezcla por grupos con limitador y banda sonora por capas (assets/musica, compuesta con audio/musica.py).
 import {rnd,pick,clamp,lerp} from './util.js';
 import {initSint,sint,moan} from './sintetico.js';
-let A,mezcla,filtro,vol,fx,voces,amb,mus,eco,ecoG,listo=false,sinBanco=false;
+let A,mezcla,filtro,vol,armas,fx,voces,amb,mus,eco,ecoG,listo=false,sinBanco=false;
 const B={},VAR={},ult={},vivos=new Set(),E={x:0,y:1.6,z:0},DER={x:1,z:0};
 const VOC=.8;let ritmo=1,vG=1,vM=1,sala={ancho:12,campo:false,fuegos:[]};
-const ahora=()=>A.currentTime,G=(v,to)=>{const g=A.createGain();g.gain.value=v;g.connect(to);return g},dist=p=>Math.hypot(p.x-E.x,p.y-E.y,p.z-E.z);
+const ahora=()=>A.currentTime,G=(v,to)=>{const g=A.createGain();g.gain.value=v;if(to)g.connect(to);return g},dist=p=>Math.hypot(p.x-E.x,p.y-E.y,p.z-E.z);
 // ---------- carga: se descarga y descodifica antes de empezar, sin esperar al primer clic ----------
 export async function cargaAudio(){try{
-  const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,o=new C(1,1,48000),d=await(await fetch('assets/sonidos.bin')).arrayBuffer(),n=new DataView(d).getUint32(0,true),ix=JSON.parse(new TextDecoder().decode(new Uint8Array(d,4,n)));
+  const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,o=new C(1,1,48000),d=await(await fetch('assets/sonidos.bin?v=3')).arrayBuffer(),n=new DataView(d).getUint32(0,true),ix=JSON.parse(new TextDecoder().decode(new Uint8Array(d,4,n)));
   await Promise.all(Object.entries(ix).map(async([k,[a,l]])=>{B[k]=await o.decodeAudioData(d.slice(4+n+a,4+n+a+l))}));
   for(const k in B){const b=k.replace(/\d+$/,'');if(b!==k)VAR[b]=(VAR[b]||0)+1}listo=true;if(A)bucles()}catch(e){sinBanco=true;console.warn('Sin grabaciones, uso sonidos calculados',e);if(A)initSint(A,fx)}}
 export function initAudio(){
   if(A){A.resume();return}
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return;A=new C({latencyHint:'interactive'});
   // grupos -> filtro (poca vida, cámara lenta) -> limitador -> volumen
-  vol=G(vG,A.destination);const lim=A.createDynamicsCompressor();lim.threshold.value=-5;lim.knee.value=4;lim.ratio.value=12;lim.attack.value=.001;lim.release.value=.09;lim.connect(G(.74,vol));
+  vol=G(vG,A.destination);
+  // las armas propias no pasan por el limitador común, que las aplastaba: van por su grupo y solo redondean si se acercan al máximo
+  const tope=G(.5),red=A.createWaveShaper(),cu=new Float32Array(4097);for(let i=0;i<4097;i++){const x=(i/2048-1)*2,a=Math.abs(x);cu[i]=Math.sign(x)*(a<.7?a:.7+.18*Math.tanh((a-.7)/.18))}red.curve=cu;tope.connect(red).connect(vol);
+  const lim=A.createDynamicsCompressor();lim.threshold.value=-5;lim.knee.value=4;lim.ratio.value=12;lim.attack.value=.001;lim.release.value=.09;lim.connect(G(.62,tope));
+  armas=G(1,tope);
   mezcla=G(1,lim);filtro=A.createBiquadFilter();filtro.type='lowpass';filtro.frequency.value=20000;filtro.connect(mezcla);
   fx=G(1,filtro);voces=G(VOC,filtro);amb=G(1,filtro);mus=G(vM,filtro);
   eco=A.createConvolver();ecoG=G(.9,filtro);eco.connect(ecoG);impulso();if(sinBanco)initSint(A,fx);if(listo)bucles();banda=G(1,mus);if(pide)tema(pide)}
@@ -35,7 +39,7 @@ export function toca(n,{p,sigue,mano,v=1,r=1,var:va=.05,eco:ev=.25,at=0,bus=fx,r
   let d=0;if(p&&!mano){d=dist(p);if(d>max)return null;
     if(vivos.size>=30){let peor=null;for(const x of vivos)if(x.pri<pri||(x.pri===pri&&x.d>d+2))if(!peor||x.pri<peor.pri||(x.pri===peor.pri&&x.d>peor.d))peor=x;if(!peor)return null;para(peor,.03)}
     if(d>8)at+=d/343}
-  const t=ahora()+at,s=A.createBufferSource(),g=A.createGain(),x={s,g,d,pri,r:r*rnd(1-va,1+va),v:v*rnd(.88,1.08)};
+  const t=ahora()+at,s=A.createBufferSource(),g=A.createGain(),x={s,g,d,pri,r:r*rnd(1-va,1+va),v:v*(mano?rnd(.95,1):rnd(.88,1.08))};
   s.buffer=b;s.playbackRate.value=x.r*ritmo;g.gain.value=x.v;let c=s;
   if(p&&!mano){if(d>5){const f=A.createBiquadFilter();f.type='lowpass';f.frequency.value=Math.max(1100,19000*Math.exp(-d/19));c.connect(f);c=f}
     let nh=0;for(const y of vivos)nh+=y.h?1:0;const q=A.createPanner();x.h=nh<9&&d<20;q.panningModel=x.h?'HRTF':'equalpower';q.distanceModel='inverse';q.refDistance=ref;q.rolloffFactor=1.05;x.q=q;x.p=sigue?p:{x:p.x,y:p.y,z:p.z};x.sigue=sigue;pon(q,x.p);c.connect(g).connect(q).connect(bus)}
@@ -47,15 +51,17 @@ function pon(q,p){if(q.positionX){q.positionX.value=p.x;q.positionY.value=p.y;q.
 export function para(x,t=.05){if(!x||!vivos.has(x))return;vivos.delete(x);const n=ahora();for(const g of[x.g,x.e])if(g)g.gain.setTargetAtTime(0,n,t/3);try{x.s.stop(n+t*1.6)}catch{}}
 const agacha=(g,a,t,base=1)=>{const n=ahora();g.gain.cancelScheduledValues(n);g.gain.setTargetAtTime(base*a,n,.008);g.gain.setTargetAtTime(base,n+t,.22)};
 // ---------- armas ----------
-const POT={pistola:[1.05,.4],mp5:[.85,.28],ak:[1.05,.36],escopeta:[1.25,.55],m79:[1.1,.4]},previo={};
+// momentos de la recarga en los que suena una pieza, para que el mando vibre a la vez
+export const golpes=w=>(CARGA[w]||[]).map(a=>a[1]);
+const POT={pistola:[1,.22],mp5:[.95,.14],ak:[1,.18],escopeta:[1,.25],m79:[1,.3]},previo={},SON={mp5:'subfusil',m79:'granada'};   // un nombre acabado en cifra se confundiría con el número de variante
 const CARGA={pistola:[['x_saca',.06],['x_mete',.5],['x_cierra',.88]],mp5:[['g_saca',.07],['g_mete',.48],['g_cierra',.72]],ak:[['c_saca',.06],['c_mete',.42],['c_tira',.7],['c_cierra',.88]],escopeta:[['o_cart',.06],['o_cart',.3],['o_cart',.54],['o_abre',.76],['o_cierra',.89]],m79:[['h_abre',.05],['h_mete',.5],['h_cierra',.88]]};
 const SECO={pistola:'x_vacio',mp5:'g_vacio',ak:'c_vacio',escopeta:'o_vacio',m79:'x_vacio'};
 export function disparo(w,p){if(!listo){sfx(w);return}const[v,e]=POT[w]||POT.pistola,a=previo[w];
-  if(a&&vivos.has(a)){const n=ahora();a.g.gain.setTargetAtTime(a.v*.22,n,.018)}             // en ráfaga, la cola anterior deja sitio al tiro nuevo
-  previo[w]=toca(w,{p,mano:1,v,eco:e,var:.035,pri:5});agacha(amb,.35,.12);agacha(mus,.72,.1,vM);agacha(voces,.7,.06,VOC);
-  if(w==='escopeta'){toca('o_abre',{p,mano:1,v:.8,at:.27,eco:.05,pri:4});toca('o_cierra',{p,mano:1,v:.8,at:.42,eco:.05,pri:4})}}
-export function recarga(w,p,seg){if(!listo){sfx('recarga');return}for(const[n,f]of CARGA[w]||[])toca(n,{p,mano:1,at:f*seg,eco:.04,var:.03,pri:4})}
-export const seco=(w,p)=>listo?toca(SECO[w],{p,mano:1,eco:.04,pri:4}):sfx('vacio');
+  if(a&&vivos.has(a)){const n=ahora();a.g.gain.setTargetAtTime(a.v*.3,n,.02)}             // en ráfaga, la cola anterior deja sitio al tiro nuevo
+  previo[w]=toca(SON[w]||w,{p,mano:1,v,eco:e,var:.035,pri:5,bus:armas});agacha(amb,.2,.18);agacha(mus,.45,.16,vM);agacha(voces,.5,.12,VOC);
+  if(w==='escopeta'){toca('o_abre',{p,mano:1,v:1.5,at:.27,eco:.08,pri:4,bus:armas});toca('o_cierra',{p,mano:1,v:1.6,at:.42,eco:.08,pri:4,bus:armas})}}
+export function recarga(w,p,seg){if(!listo){sfx('recarga');return}for(const[n,f]of CARGA[w]||[])toca(n,{p,mano:1,v:1.5,at:f*seg,eco:.06,var:.03,pri:4,bus:armas})}
+export const seco=(w,p)=>listo?toca(SECO[w],{p,mano:1,v:1.7,eco:.06,pri:4,bus:armas}):sfx('vacio');
 // ---------- voces por tipo de zombie; cada uno tiene una sola garganta ----------
 const VOZ={caminante:['gem',.94],reptador:['gem',.8],escupidor:['hin',1.2],corredor:['ata',1.06],hinchado:['hin',.92],bruto:['bru',.95],antidisturbios:['gem',.88],gritona:['muj',1.12],jefe:['jefe',1]};
 export function habla(z,que='idle'){if(!A||A.state!=='running'||z.noHead&&que!=='corta')return;
@@ -67,10 +73,10 @@ export function habla(z,que='idle'){if(!A||A.state!=='running'||z.noHead&&que!==
   if(que==='ataca')agacha(mus,.7,.5,vM);
   z.voz=toca(n,{p:z.headW,sigue:1,v:(que==='idle'?.85:1.15)*(gr?1.05:1),r:r*z.tono,var:.03,eco:.3,bus:voces,ref:z.type==='jefe'?6:3,pri:que==='idle'?2:3})}
 // ---------- efectos sueltos ----------
-const F={carne:{v:.62,pri:2},cabeza:{v:.9,pri:3},hueso:{v:.75,pri:3},tajo:{v:1,pri:3},metal:{v:.6,pri:2,eco:.35},suelo:{v:.45,pri:0,eco:.2},reventon:{v:1.2,pri:4,eco:.5,ref:4},explosion:{v:1.3,pri:5,eco:.7,ref:7,max:120,var:.06},grito:{v:1.2,pri:5,eco:.6,ref:5,max:90,var:.02,bus:'voces'},escupe:{v:1,pri:3},caja:{v:.8,eco:.1},
+const F={acierto:{v:.8,pri:4,eco:0,var:.06},carne:{v:.9,pri:2,ref:4},cabeza:{v:1.3,pri:3,ref:4},hueso:{v:1.05,pri:3,ref:4},tajo:{v:1,pri:3},metal:{v:.6,pri:2,eco:.35},suelo:{v:.45,pri:0,eco:.2},reventon:{v:1.2,pri:4,eco:.5,ref:4},explosion:{v:1.3,pri:5,eco:.7,ref:7,max:120,var:.06},grito:{v:1.2,pri:5,eco:.6,ref:5,max:90,var:.02,bus:'voces'},escupe:{v:1,pri:3},caja:{v:.8,eco:.1},
   machete:{v:.8,eco:.05,var:.08},dano:{v:1,eco:.05,pri:5},vida:{v:1.1,eco:.2,pri:5},latido:{v:1,eco:0,var:.01,bus:'mezcla',pri:5},ui:{v:.6,eco:0,var:0,bus:'mezcla'},pasa:{v:.6,eco:0,var:.02,bus:'mezcla'},clic:{n:'c_sel',v:.8,eco:.04},susto:{v:1,eco:.2,var:.01,bus:'mus',pri:5},
   paso:{v:.5,pri:0,eco:.12,max:16,ref:2},hierba:{v:.55,pri:0,eco:.05,max:14,ref:2},arrastra:{v:.4,pri:0,eco:.08,max:13,ref:2},pasazo:{v:.85,pri:3,eco:.4,max:50,ref:6},cae:{v:.8,pri:1,eco:.15,max:25},casq:{v:.55,pri:0,eco:.06,var:.1,ref:1.2,max:8}};
-const REP={carne:.045,metal:.05,cabeza:.05,hueso:.05,suelo:.06},hace={};   // una perdigonada cuenta como un golpe
+const REP={acierto:.05,carne:.045,metal:.05,cabeza:.05,hueso:.05,suelo:.06},hace={};   // una perdigonada cuenta como un golpe
 const BUS=n=>({voces,mus,mezcla})[n]||fx;
 export function sfx(n,p,m=1){if(!A||A.state!=='running')return;if(!listo){if(sinBanco)sint(n,p);return}
   if(REP[n]){const t=ahora();if(t-(hace[n]??-1)<REP[n])return;hace[n]=t}
