@@ -4,7 +4,7 @@ export const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),lerp=(a,b,t)=>a+(b-a)*t,rn
 export const pick=a=>a[Math.random()*a.length|0];
 export function seeded(n){return()=>{n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 // Capas de assets/tex.jpg
-export const TX={nada:-1,asfalto:0,revoque:1,ladrillo:2,teja:3,tabla:4,corteza:5,suelo:6,hormigon:7,chapa:8,piedra:9};
+export const TX={nada:-1,asfalto:0,revoque:1,ladrillo:2,teja:3,tabla:4,corteza:5,suelo:6,hormigon:7,chapa:8,piedra:9,rojo:10,terrazas:11,tostado:12,balcones:13,encalado:14,moderno:15,locales:16,locales2:17,bajos:18,acera:19,adoquin:20};
 const V=new T.Vector3(),M=new T.Matrix4(),Q=new T.Quaternion(),E=new T.Euler();
 // Pieza: P(geometría,{c:color,x,y,z,rx,ry,rz,t:capa,s:metros por repetición,k:brillo propio (luz),m:metal,r:rugosidad,liso:normales suaves})
 export function P(g,o={}){g=g.index?g.toNonIndexed():g.clone();for(const a of Object.keys(g.attributes))if(a!=='position'&&a!=='normal')g.deleteAttribute(a);
@@ -28,7 +28,7 @@ export const loadImg=u=>new Promise((ok,ko)=>{const i=new Image();i.onload=()=>o
 export function mat(kind='Lambert',opt={}){const m=new T['Mesh'+kind+'Material']({vertexColors:true,...opt});const std=kind==='Standard';
  m.onBeforeCompile=s=>{s.uniforms.arr={value:texArr};
   s.vertexShader='attribute vec3 tx;attribute vec3 mr;varying vec3 vTx;varying vec3 vMr;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvTx=tx;vMr=mr;');
-  s.fragmentShader='precision highp sampler2DArray;uniform sampler2DArray arr;varying vec3 vTx;varying vec3 vMr;\n'+s.fragmentShader.replace('#include <color_fragment>','vec3 dt=texture(arr,vec3(vTx.xy,max(0.,floor(vTx.z+.5)))).rgb;dt=mix(vec3(dot(dt,vec3(.3,.59,.11))),dt,.5);diffuseColor.rgb*=vColor.rgb*(vTx.z<-.5?vec3(1.):dt*2.);')
+  s.fragmentShader='precision highp sampler2DArray;uniform sampler2DArray arr;varying vec3 vTx;varying vec3 vMr;\n'+s.fragmentShader.replace('#include <color_fragment>','vec3 dt=texture(arr,vec3(vTx.xy,max(0.,floor(vTx.z+.5)))).rgb;dt=mix(vec3(dot(dt,vec3(.3,.59,.11))),dt,vTx.z>9.5?.9:.5);diffuseColor.rgb*=vColor.rgb*(vTx.z<-.5?vec3(1.):dt*2.);')
    .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vColor.rgb*vMr.z;');
   if(std)s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(vMr.y+(vTx.z<-.5?0.:(dt.g-.2)*.3),.08,1.);').replace('#include <metalnessmap_fragment>','float metalnessFactor=vMr.x;')};
  m.customProgramCacheKey=()=>'p'+kind;return m}

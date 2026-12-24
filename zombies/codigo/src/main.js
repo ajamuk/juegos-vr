@@ -3,10 +3,12 @@ import {P,join,box,cyl,perfil,mat,canvasTex,clamp,lerp,rnd,pick,loadTex,TX} from
 import {World,BIOMES,px,slope,height} from './world.js';
 import {Horde,TYPES,BODIES,loadBodies} from './zombies.js';
 import {GUNS,ORDER,Hand,initGuns} from './guns.js';
+import {cargaMano} from './mano.js';
+import {coloca,dosManos,gestos,largo} from './manos.js';
 import {initAudio,sfx,moan,engine,listener} from './audio.js';
 const $=i=>document.getElementById(i),V3=T.Vector3,NIV=10,SPEED=2.7,BED=.82,H=Math.PI/2,VIDAS=3;
 // ---------- progreso guardado ----------
-let save={max:1,best:{},seen:[],q:0};try{const j=JSON.parse(localStorage.getItem('carreteraZ'));if(j&&j.max)save={max:clamp(j.max|0,1,NIV),best:j.best||{},seen:Array.isArray(j.seen)?j.seen:[],q:clamp(j.q|0,0,2)}}catch{}
+let save={max:1,best:{},seen:[],q:0,ang:0};try{const j=JSON.parse(localStorage.getItem('carreteraZ'));if(j&&j.max)save={max:clamp(j.max|0,1,NIV),best:j.best||{},seen:Array.isArray(j.seen)?j.seen:[],q:clamp(j.q|0,0,2),ang:clamp(j.ang|0,-40,40),angM:clamp(j.angM|0,-40,40)}}catch{}
 const store=()=>{try{localStorage.setItem('carreteraZ',JSON.stringify(save))}catch{}};
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;renderer.xr.enabled=true;renderer.xr.setFoveation(1);renderer.xr.setFramebufferScaleFactor([1,.85,.75][save.q]);document.body.prepend(renderer.domElement);
@@ -15,7 +17,7 @@ addEventListener('resize',()=>{if(renderer.xr.isPresenting)return;camera.aspect=
 // ---------- carga ----------
 let hechos=0;const TOTAL=2+BODIES.length*3+BIOMES.length,tick=()=>{hechos++;$('bar').style.width=Math.min(100,hechos/TOTAL*100)+'%'};
 const world=new World(scene,renderer);
-try{await Promise.all([loadTex().then(tick),loadBodies(tick),fetch('assets/manos.json').then(r=>r.json()).then(m=>{initGuns(m);tick()}),...BIOMES.map((b,i)=>world.preload(i).then(tick))])}catch(e){$('av').textContent='No se ha podido cargar el juego. Recarga la página. ('+e.message+')';$('vr').textContent='Sin cargar';throw e}
+try{await Promise.all([loadTex().then(tick),loadBodies(tick),cargaMano().then(()=>{initGuns();tick()}),...BIOMES.map((b,i)=>world.preload(i).then(tick))])}catch(e){$('av').textContent='No se ha podido cargar el juego. Recarga la página. ('+e.message+')';$('vr').textContent='Sin cargar';throw e}
 const horde=new Horde(scene);
 // ---------- camioneta ----------
 const truck=new T.Group();scene.add(truck);
@@ -95,8 +97,8 @@ const txt=(x,t,X,Y,s=32,c=INK,al='left',w=600)=>{x.textAlign=al;x.fillStyle=c;x.
 function star(x,cx,cy,r,on){x.beginPath();for(let i=0;i<10;i++){const a=-H+i*Math.PI/5,q=i%2?r*.45:r;x.lineTo(cx+Math.cos(a)*q,cy+Math.sin(a)*q)}x.closePath();x.fillStyle=on?GOLD:'#46363a';x.fill()}
 const vMain=x=>{txt(x,'Carretera Z',60,120,100,INK,'left',900);txt(x,'Elige un nivel',1140,112,36,'#cdbfb4','right');
  for(let i=0;i<NIV;i++){const n=i+1,off=n>save.max,b=save.best[n];btn(x,60+(i%5)*218,170+(i/5|0)*170,206,150,'Nivel '+n,()=>start(n),{sub:off?'Bloqueado':b?nf(b):BIOMES[i%5].name.replace(/^(El|La) /,'').replace(/^./,c=>c.toUpperCase()),main:n===save.max,off})}
- (inXR()?['Gatillo: disparar.  Botón lateral: recargar.','A, B, X, Y: cambiar de arma.  Pulsar el joystick: pausa.','Dispara a las cajas para cogerlas. Tu daño, en la muñeca izquierda.']:['Ratón: mirar y apuntar.  Clic: disparar.  R: recargar.','Teclas 1 a 6 o rueda: cambiar de arma.  Esc o P: pausa.','Ratón a los bordes: girar.  Dispara a las cajas para cogerlas.']).forEach((t,i)=>txt(x,t,60,590+i*58,36))};
-const vPause=x=>{txt(x,'Pausa',600,170,100,INK,'center',900);btn(x,300,240,600,120,'Seguir',resume,{main:true});btn(x,300,385,600,120,'Centrar la vista',()=>recenter(true));btn(x,300,530,600,120,'Salir al menú',toMenu)};
+ (inXR()?hands.right.sin||hands.left.sin?['Dobla el índice: disparar.  Apunta al suelo o al cielo: recargar.','Mano al hombro: cambiar de arma.  Las dos manos en alto: pausa.','Armas largas: agárralas también con la otra mano.']:['Gatillo: disparar.  Botón lateral: recargar.','A, B, X, Y: cambiar de arma.  Pulsar el joystick: pausa.','Armas largas: acerca la otra mano al cañón y apuntas con las dos.']:['Ratón: mirar y apuntar.  Clic: disparar.  R: recargar.','Teclas 1 a 6 o rueda: cambiar de arma.  Esc o P: pausa.','Ratón a los bordes: girar.  Dispara a las cajas para cogerlas.']).forEach((t,i)=>txt(x,t,60,590+i*58,36))};
+const vPause=x=>{txt(x,'Pausa',600,170,100,INK,'center',900);btn(x,300,215,600,110,'Seguir',resume,{main:true});btn(x,300,345,600,110,'Centrar la vista',()=>recenter(true));const ka=hands.right.sin||hands.left.sin?'angM':'ang',v0=save[ka]||0,an=v=>()=>{save[ka]=clamp(v,-40,40);store();paint()};btn(x,60,475,230,110,'Bajar',an(v0-5));btn(x,300,475,600,110,'Ángulo del arma: '+(v0>0?'+':'')+v0+'°',an(0),{sub:'Pulsa aquí para dejarlo a cero'});btn(x,910,475,230,110,'Subir',an(v0+5));btn(x,300,605,600,110,'Salir al menú',toMenu)};
 const vEnd=win=>x=>{const r=g.res;txt(x,win?'Has llegado al refugio':'Te han devorado',600,120,82,win?INK:'#ff6a4a','center',900);
  if(win)for(let i=0;i<3;i++)star(x,480+i*120,200,48,i<r.stars);else txt(x,'Te faltaban '+Math.ceil(g.len-g.s)+' metros',600,210,42,'#cdbfb4','center');
  [['Puntos',nf(g.score)],['Zombies',g.kills],['A la cabeza',g.heads],['Miembros arrancados',g.gore],['Puntería',r.acc+' %']].forEach(([a,b],i)=>{txt(x,String(b),130+i*235,340,66,GOLD,'center',900);txt(x,a,130+i*235,390,28,'#cdbfb4','center')});
@@ -177,7 +179,7 @@ function fire(h){const G=h.G;if(h.cd>0||h.rel>0)return;
  if(h.mags[h.w]<=0){if(!h.dry)sfx('vacio');h.dry=true;reload(h);return}
  h.mags[h.w]--;h.cd=G.cd;h.kick=h.sl=1;h.flash.visible=true;h.flash.rotation.set(0,0,rnd(6));h.flash.scale.setScalar(G.pel>1?1.7:rnd(.75,1.15));h.ft=.045;sfx(h.w);buzz(h.side,G.vib,G.pel>1||G.nade?110:40);aimOf(h);g.shots++;fogon.position.copy(O).addScaledVector(R,.3);fogon.intensity=G.pel>1?60:34;for(let i=0;i<2;i++)part(O,{c:'#8c867e',s:.03,gr:.35,t:.5,a:.22,dr:3,vx:R.x*1.5,vy:R.y*1.5+.3,vz:R.z*1.5});if(!G.nade)casquillo(h);
  if(G.nade){const m=new T.Mesh(new T.IcosahedronGeometry(.045,1),new T.MeshBasicMaterial({color:'#c9a23a'}));m.position.copy(O);scene.add(m);shotsFx.push({m,v:R.clone().multiplyScalar(24).setY(R.y*24+1.5),t:0,nade:true});return}
- const o=O.clone(),d0=R.clone();let any=false;for(let i=0;i<G.pel;i++){const d=d0.clone();d.x+=rnd(-G.sp,G.sp);d.y+=rnd(-G.sp,G.sp);d.z+=rnd(-G.sp,G.sp);d.normalize();const k=cast(o,d);any=hitAny(k,o,d,G.dmg)||any;if(i<4)tracer(o,d,k?k.t:50)}if(any)g.hits++;if(h.mags[h.w]===0&&reserve[h.w]>0)h.auto=.25}
+ const o=O.clone(),d0=R.clone();let any=false;for(let i=0;i<G.pel;i++){const d=d0.clone();const sp=G.sp*(h.dos&&G.pel<2&&inXR()?.45:1);d.x+=rnd(-sp,sp);d.y+=rnd(-sp,sp);d.z+=rnd(-sp,sp);d.normalize();const k=cast(o,d);any=hitAny(k,o,d,G.dmg)||any;if(i<4)tracer(o,d,k?k.t:50)}if(any)g.hits++;if(h.mags[h.w]===0&&reserve[h.w]>0)h.auto=.25}
 function cycle(h,k){const l=have(g.mode==='menu'?save.max:g.n);h.set(l[(l.indexOf(h.w)+k+l.length)%l.length]);sfx('clic');buzz(h.side,.3,30)}
 function blade(h,dt){ // machete de verdad: cuenta la velocidad de la punta
  h.g.updateWorldMatrix(true,false);const tip=E.copy(h.muz).applyMatrix4(h.g.matrixWorld).clone(),loc=truck.worldToLocal(tip.clone()),v=loc.distanceTo(h.prev)/Math.max(dt,.004);h.prev.copy(loc);h.speed=lerp(h.speed,Math.min(v,20),.5);
@@ -186,20 +188,29 @@ function blade(h,dt){ // machete de verdad: cuenta la velocidad de la punta
   if(part){z.mel=.35;buzz(h.side,.8,70);damage(z,GUNS.machete.dmg,part,o.clone().addScaledVector(d,best),d.clone(),true)}}}
 // ---------- entrada: mandos ----------
 const src={};function buzz(side,v,ms){const p=src[side]?.gamepad;if(!p)return;try{const a=p.hapticActuators?.[0];if(a?.pulse)a.pulse(v,ms);else p.vibrationActuator?.playEffect?.('dual-rumble',{duration:ms,strongMagnitude:v,weakMagnitude:v})}catch{}}
-for(let i=0;i<2;i++){const c=renderer.xr.getController(i);rig.add(c);let h=null;
- c.addEventListener('connected',e=>{const s=e.data.handedness==='left'?'left':'right';h=hands[s];src[s]=e.data;h.btn=[];c.add(h.g);h.g.position.set(0,0,0);h.g.rotation.set(0,0,0);h.on=true});
- c.addEventListener('disconnected',()=>{if(h){h.on=false;h.trig=false;src[h.side]=null;c.remove(h.g)}h=null});
- c.addEventListener('selectstart',()=>{if(!h)return;h.trig=h.edge=true;h.dry=false});c.addEventListener('selectend',()=>{if(h)h.trig=false})}
+for(let i=0;i<2;i++){const c=renderer.xr.getController(i),gr=renderer.xr.getControllerGrip(i),hn=renderer.xr.getHand(i);rig.add(c,gr,hn);let h=null;
+ c.addEventListener('connected',e=>{const s=e.data.handedness==='left'?'left':'right';h=hands[s];src[s]=e.data;Object.assign(h,{btn:[],ray:c,grip:gr,hand:hn,pad:e.data.gamepad,sin:!!e.data.hand,nuevo:true,trig:false,dedo:false,dos:false,apoya:null,on:true});h.otra.manga.scale.z=1;rig.add(h.g)});
+ c.addEventListener('disconnected',()=>{if(h){h.on=h.trig=h.dos=false;const o=hands[h.side==='left'?'right':'left'];if(o.apoya===h)o.apoya=null;if(h.apoya)h.apoya.dos=false;h.apoya=null;src[h.side]=null;h.g.removeFromParent()}h=null});
+ c.addEventListener('selectstart',()=>{if(h)aprieta(h)});c.addEventListener('selectend',()=>{if(h&&!h.dedo)h.trig=false})}
+// apretar el gatillo; sin mandos llega por dos caminos (dedo índice o pellizco) y solo cuenta el primero
+function aprieta(h){const t=performance.now();if(h.sin&&t-(h.ap||0)<220)return;h.ap=t;h.trig=h.edge=true;h.dry=false}
+// cada fotograma: arma en la mano real, segunda mano en el guardamanos y gestos sin mandos
+function siguen(dt){const{right:a,left:b}=hands;for(const h of[a,b])if(h.on){const ok=coloca(h,dt,save[h.sin?'angM':'ang']||0);h.perdida=!ok;if(ok&&h.sin&&!h.apoya){const s=gestos(h,dt,camera,h===a?b:a);if(s.tira&&performance.now()-(h.ap||0)>220)aprieta(h);else if(s.tira)h.trig=true;if(s.suelta)h.trig=false;if(g.mode==='play'){if(s.recarga)reload(h);if(s.cambia)cycle(h,1)}}}
+ const lib=g.mode==='play'||g.mode==='pausa'||g.mode==='menu';for(const[h,o]of a.dos||!b.dos?[[a,b],[b,a]]:[[b,a],[a,b]])if(h.on&&o.on&&!h.perdida){if(dosManos(h,o,dt,lib&&!menu.visible&&!o.perdida)){buzz(o.side,.4,40);sfx('clic')}}else if(h.dos){h.dos=false;if(o.apoya===h)o.apoya=null}
+ for(const h of[a,b])if(h.on)h.g.visible=!h.perdida&&!h.apoya;
+ // manos arriba un segundo: pausa
+ if(g.mode==='play'&&a.on&&b.on&&a.sin&&b.sin&&!a.perdida&&!b.perdida&&a.alto&&b.alto){if((arriba+=dt)>.9){arriba=0;pause()}}else arriba=0}
+let arriba=0;
 function pads(h){const p=src[h.side]?.gamepad;if(!p)return;const b=h.btn,dn=i=>{const v=!!p.buttons[i]?.pressed,e=v&&!b[i];b[i]=v;return e};
  const sq=dn(1),st=dn(3)||dn(2),a=dn(4),y=dn(5),ax=Math.abs(p.axes[2]||0)>Math.abs(p.axes[0]||0)?p.axes[2]:p.axes[0]||0,fl=Math.abs(ax)>.7,fe=fl&&!h.fl;h.fl=fl;
- if(g.mode==='play'){if(sq)reload(h);if(a||(fe&&ax>0))cycle(h,1);if(y||(fe&&ax<0))cycle(h,-1);if(st)pause()}else if(st&&g.mode==='pausa')resume()}
+ if(h.sin)return;const o=h.apoya||h;if(g.mode==='play'){if(sq)reload(o);if(a||(fe&&ax>0))cycle(o,1);if(y||(fe&&ax<0))cycle(o,-1);if(st)pause()}else if(st&&g.mode==='pausa')resume()}
 // ---------- entrada: ratón ----------
 const mouse={x:0,y:0,down:false},aim={o:new V3(),d:new V3(0,0,-1)},ray=new T.Raycaster(),cv=renderer.domElement,desk=()=>$('ini').hidden&&!inXR();
 const mv=e=>{mouse.x=e.clientX/innerWidth*2-1;mouse.y=1-e.clientY/innerHeight*2};cv.addEventListener('pointermove',mv);cv.addEventListener('pointerdown',e=>{mv(e);if(!desk())return;mouse.down=true;hands.right.edge=true;hands.right.dry=false});addEventListener('pointerup',()=>mouse.down=false);cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('wheel',e=>desk()&&g.mode==='play'&&cycle(hands.right,e.deltaY>0?1:-1),{passive:true});
 addEventListener('keydown',e=>{if(!desk())return;const h=hands.right;if(e.code==='KeyR')reload(h);else if(e.code==='Escape'||e.code==='KeyP')g.mode==='play'?pause():g.mode==='pausa'&&resume();else if(/^Digit[1-6]$/.test(e.code)&&g.mode==='play'){const w=ORDER[e.code[5]-1];if(GUNS[w].lvl<=g.n&&w!==h.w){h.set(w);sfx('clic')}}});
 function deskView(dt){const inGame=g.mode==='play';const dz=v=>Math.sign(v)*Math.max(0,Math.abs(v)-.12);yaw=inGame?yaw-dz(mouse.x)*Math.abs(dz(mouse.x))*3.4*dt:lerp(yaw,0,1-Math.exp(-dt*6));camera.position.set(0,1.62,.1);camera.rotation.set(inGame?mouse.y*.35-.06:0,yaw,0,'YXZ');camera.updateMatrixWorld(true);
- ray.setFromCamera(mouse,camera);aim.o.copy(ray.ray.origin);aim.d.copy(ray.ray.direction);const h=hands.right;if(h.g.parent!==camera)camera.add(h.g);h.on=true;hands.left.on=false;hands.left.g.removeFromParent();h.swing=Math.max(0,(h.swing||0)-dt*4);
+ ray.setFromCamera(mouse,camera);aim.o.copy(ray.ray.origin);aim.d.copy(ray.ray.direction);const h=hands.right;if(h.g.parent!==camera)camera.add(h.g);h.on=true;h.dos=largo(h.w);h.apoya=null;h.otra.manga.scale.z=2.2;hands.left.on=false;hands.left.g.removeFromParent();h.swing=Math.max(0,(h.swing||0)-dt*4);
  h.label.scale.setScalar(.6);h.label.position.x=-.05;h.g.position.set(.17-(h.swing||0)*.25,h.G.melee?-.2:-.17,h.G.mag>17||h.G.pel>1||h.G.nade?-.33:-.4);const k=cast(aim.o,aim.d);camera.worldToLocal(A.copy(aim.o).addScaledVector(aim.d,k?Math.max(k.t,2):40));B.copy(A).sub(h.g.position);h.g.rotation.set(Math.atan2(B.y-h.muz.y,Math.hypot(B.x,B.z))-(h.swing||0)*1.2+(h.G.melee?.7:0),Math.atan2(-B.x,-B.z),0,'YXZ');h.g.visible=g.mode==='play'}
 let yaw=0;
 // ---------- menú apuntando ----------
@@ -262,11 +273,11 @@ function step(dt){
    if(c.nade&&!end){const st=c.m.position.clone().sub(o),l=st.length()||1e-5,k=cast(o,st.divideScalar(l),l+.1);if(k||c.m.position.y<.05){if(blast(c.m.position.clone().setY(Math.max(.3,c.m.position.y)),4.5,GUNS.m79.dmg))g.hits++;end=true}}
    if(c.spit&&!end){camera.getWorldPosition(E);truck.worldToLocal(E);if(c.m.position.distanceTo(E)<.32){hurt(12,truck.localToWorld(c.m.position.clone().addScaledVector(c.v,-1)),true);end=true}}if(end){c.m.removeFromParent();shotsFx.splice(i,1)}}}
  // manos
- const mm=menu.visible;let hv=-1;
- for(const h of Object.values(hands)){if(!h.on)continue;const dt=real;if(inXR())pads(h);const G=h.G;h.cd=Math.max(0,h.cd-dt);
+ if(inXR())siguen(real);const mm=menu.visible;let hv=-1;
+ for(const h of Object.values(hands)){if(!h.on)continue;const dt=real;if(inXR())pads(h);const G=h.G;h.cd=Math.max(0,h.cd-dt);if(!inXR())h.tira=mouse.down&&play?1:Math.max(0,(h.tira||0)-dt*8);
   if(h.auto>0&&(h.auto-=dt)<=0)reload(h);
   if(h.rel>0&&play&&(h.rel-=dt)<=0){const k=Math.min(G.mag-h.mags[h.w],reserve[h.w]);h.mags[h.w]+=k;reserve[h.w]-=k;h.rel=0;sfx('clic');buzz(h.side,.4,40)}
-  if(mm){const b=point(h);if(b>=0)hv=b;if(h.edge&&b>=0){h.edge=false;btns[b].fn?.();buzz(h.side,.4,40);break}}else if(play&&!fadeFn){if(G.melee&&inXR())blade(h,dt);if(h.edge||(G.auto&&(inXR()?h.trig:mouse.down)))fire(h)}h.edge=false;
+  if(mm){const b=point(h);if(b>=0)hv=b;if(h.edge&&b>=0){h.edge=false;btns[b].fn?.();buzz(h.side,.4,40);break}}else if(play&&!fadeFn&&!h.apoya&&!h.perdida){if(G.melee&&inXR())blade(h,dt);if(h.edge||(G.auto&&(inXR()?h.trig:mouse.down)))fire(h)}h.edge=false;
   h.anim(dt);if(h.ft>0&&(h.ft-=dt)<=0)h.flash.visible=false;
   const las=inXR()&&(mm||!G.melee);h.laser.visible=h.dot.visible=las;if(las){aimOf(h);const k=mm?null:cast(O.clone(),R.clone()),l=mm?h.md:k?k.t:30;h.laser.scale.z=l;h.dot.position.copy(h.muz).z-=l;h.dot.scale.setScalar(clamp(l*.35,.7,5));h.dot.visible=mm||!!k&&!k.ground}
   h.draw(reserve[h.w]??G.res)}
@@ -287,7 +298,7 @@ const cajaM=mat('Lambert'),bl={c:'#d9d8d2',t:TX.chapa,s:1.2,k:.25},rj={c:'#b8140
 const medGeo=join([P(box(.62,.46,.3),bl),P(box(.64,.05,.32),{c:'#8d8c86',y:.1}),P(box(.2,.05,.05),{c:'#333',y:.27}),...[.155,-.155].flatMap(z=>[P(box(.3,.1,.012),{...rj,z,y:-.05}),P(box(.1,.3,.012),{...rj,z,y:-.05})])]);
 const ammoGeo=join([P(box(.62,.4,.34),{c:'#5c6a3a',t:TX.chapa,s:1.2,k:.3}),P(box(.65,.07,.37),{c:'#48552c',y:.19,k:.3}),P(box(.24,.04,.05),{c:'#222',y:.26}),...[.18,-.18].flatMap(z=>[-.12,0,.12].map(x=>P(cyl(.03,.03,.17,8),{c:'#d9a93c',k:.6,x,z,y:-.02})))]);
 // el medidor va en la muñeca izquierda con gafas y en una esquina sin ellas
-function muneca(dt){const xr=inXR(),on=(g.mode==='play'||g.mode==='pausa')&&(!xr||hands.left.on);wrist.visible=on;if(!on)return;const par=xr?hands.left.g:camera;if(wrist.parent!==par){par.add(wrist);if(xr){wrist.position.set(0,.05,.13);wrist.rotation.set(-1.05,0,0);wrist.scale.setScalar(1);wrist.material.depthTest=true}else{wrist.renderOrder=1000;wrist.rotation.set(0,0,0);wrist.scale.setScalar(1.15);wrist.material.depthTest=false}}if(!xr)wrist.position.set(-Math.tan(.628)*.45*camera.aspect+.09,-Math.tan(.628)*.45+.06,-.45);hud.position.x=xr?0:-.22;drawWrist(dt)}
+function muneca(dt){const xr=inXR(),on=(g.mode==='play'||g.mode==='pausa')&&(!xr||hands.left.on);wrist.visible=on;if(!on)return;const ap=xr&&hands.left.apoya,par=xr?(ap?hands.right.g:hands.left.g):camera;if(wrist.parent!==par){par.add(wrist);if(xr){ap?wrist.position.set(-.15,.1,-.1):wrist.position.set(0,.07,.15);wrist.rotation.set(ap?-.6:-1.05,0,0);wrist.scale.setScalar(1);wrist.material.depthTest=true}else{wrist.renderOrder=1000;wrist.rotation.set(0,0,0);wrist.scale.setScalar(1.15);wrist.material.depthTest=false}}if(!xr)wrist.position.set(-Math.tan(.628)*.45*camera.aspect+.09,-Math.tan(.628)*.45+.06,-.45);hud.position.x=xr?0:-.22;drawWrist(dt)}
 // si las gafas no llegan a 60 imágenes por segundo se simplifica: cuerpos ligeros antes y sin hierba
 let fN=0,fT=0;function calidad(t){if(!inXR()||g.mode!=='play'||t>.2)return;fN++;fT+=t;if(fT<4)return;const fps=fN/fT;fN=fT=0;if(fps<62&&save.q<2){save.q++;store();aplica()}}
 function aplica(){horde.near=[150,40,12][save.q];world.quality=save.q}aplica();
@@ -297,9 +308,9 @@ horde.warm();world.load((save.max-1)%5,170);placeTruck();world.update(0);show(vM
 const vr=$('vr'),av=$('av');menu.visible=false;
 async function check(){let ok=false,why='';if(!navigator.xr)why=isSecureContext?'Este navegador no admite realidad virtual. Abre esta misma dirección en el navegador de las Pico 4, o juega aquí con el ratón.':'La realidad virtual necesita una dirección que empiece por https.';else try{ok=await navigator.xr.isSessionSupported('immersive-vr');if(!ok)why='No hay gafas conectadas a este navegador. Abre esta misma dirección en las Pico 4, o juega aquí con el ratón.'}catch{why='La página está dentro de un marco que bloquea la realidad virtual. Ábrela en su propia dirección.'}vr.disabled=!ok;vr.textContent=ok?'Entrar en VR':'VR no disponible aquí';av.textContent=why}
 $('pc').disabled=false;check();navigator.xr?.addEventListener?.('devicechange',check);
-vr.onclick=async()=>{initAudio();vr.disabled=true;try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
+vr.onclick=async()=>{initAudio();vr.disabled=true;try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
   let ref='local-floor';try{await s.requestReferenceSpace(ref)}catch{ref='local'}renderer.xr.setReferenceSpaceType(ref);
-  s.addEventListener('visibilitychange',()=>{if(s.visibilityState!=='visible')pause()});s.addEventListener('end',()=>{pause();rig.position.set(0,BED,0);rig.rotation.y=0;$('ini').hidden=false;menu.visible=false;hands.right.g.removeFromParent();hands.left.g.removeFromParent();hands.right.on=hands.left.on=false;check();vr.textContent='Entrar en VR'});
+  s.addEventListener('visibilitychange',()=>{if(s.visibilityState!=='visible')pause()});s.addEventListener('end',()=>{pause();rig.position.set(0,BED,0);rig.rotation.y=0;$('ini').hidden=false;menu.visible=false;hands.right.g.removeFromParent();hands.left.g.removeFromParent();for(const h of Object.values(hands))h.on=h.dos=h.trig=false,h.apoya=null;check();vr.textContent='Entrar en VR'});
   await renderer.xr.setSession(s);for(const h of Object.values(hands)){h.g.visible=true}$('ini').hidden=true;xrWait=12;if(g.mode==='pausa')show(vPause);else if(g.mode==='menu')show(vMain);else menu.visible=true}catch(e){av.textContent='No se ha podido entrar en VR: '+e.message;vr.disabled=false}};
 $('pc').onclick=()=>{initAudio();$('ini').hidden=true;hands.right.edge=false;if(g.mode==='pausa')show(vPause);else if(g.mode==='menu')show(vMain);else menu.visible=true};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!inXR())pause()});
