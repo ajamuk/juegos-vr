@@ -1,0 +1,5 @@
+// vistas sueltas: nivel 2 mirando la caja, atrás y a un lado; y otros niveles
+import {go,watch} from './lib.mjs';const P=+process.argv[2];const b=await go(P),p=await b.newPage({viewport:{width:1280,height:800}});watch(p);await p.goto(`http://localhost:${P}/?test`);await p.waitForFunction(()=>window.__g,null,{timeout:90000});await p.evaluate(()=>{window.__hold=1;__g.renderer.setAnimationLoop(null)});await p.click('#pc');
+const L=[[2,14,-.75,0],[2,14,-.35,2.6],[2,22,-.12,-.9],[2,40,-.1,1.1],[1,8,-.1,.3],[3,10,-.1,.3],[5,10,-.1,-.3],[10,10,-.1,.3]];let i=0;
+for(const a of L){const r=await p.evaluate(([n,s,x,y])=>{const G=__g;G.save.max=13;G.mouse.x=.1;G.mouse.y=-.1;G.start(n);for(let k=0;k<s*60;k++){G.step(1/60);G.g.life=100}G.hands.right.set('ak');for(let k=0;k<20;k++)G.step(1/60);G.camera.rotation.set(x,y,0,'YXZ');G.camera.updateMatrixWorld(true);G.render();return JSON.stringify(G.renderer.info.render)},a);await p.screenshot({path:`/tmp/o${i++}.jpg`,type:'jpeg',quality:92});console.log(a.join(),r)}
+await b.close();process.exit()

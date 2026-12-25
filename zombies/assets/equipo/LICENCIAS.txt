@@ -1,0 +1,19 @@
+MODELOS DE ESTA CARPETA
+
+Brazos (brazo.*): Microsoft Rocketbox Avatar Library, https://github.com/microsoft/Microsoft-Rocketbox
+Cambios: solo un brazo, malla suavizada y huesos adaptados a las articulaciones de WebXR.
+
+  MIT License. Copyright (c) 2020 Microsoft
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Armas con licencia Creative Commons Atribucion 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Cambios en todas: separadas en piezas moviles, menos triangulos, texturas recomprimidas; Glock ensanchada, MP5 aclarada y sin visor, M79 sin alza.
+- "Glock 49", de Nexor: https://sketchfab.com/3d-models/glock-49-6f6817e88351410b9f481ff96833956b
+- "HK MP5 9mm Submachine Gun", de quick_loop: https://sketchfab.com/3d-models/hk-mp5-9mm-submachine-gun-c503d96157614fb78b5953d49e643b78
+- "M79 Grenade Launcher", de denis1.eremin: https://sketchfab.com/3d-models/m79-grenade-launcher-f1309916894a45e3ae6eb24f17f728d4
+
+Armas de dominio publico (CC0): Mossberg 500 (Rajil Jose Macatangay), AKM (LonesomeDucky), machete (Ulan Cabanilla).
+Arbol, mobiliario y carga (arbol*, calle*, carga*): Poly Haven, https://polyhaven.com (CC0).
+Camioneta (camion*): modelada para este juego.

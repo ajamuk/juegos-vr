@@ -1,18 +1,18 @@
 // Herramienta: cierra los dedos sobre la geometría de cada arma hasta tocarla y escribe las poses
-import * as T from 'three';import {MeshBVH} from 'three-mesh-bvh';import {loadTex} from './util.js';import {GUNS,ORDER,Hand,initGuns,piezas} from './guns.js';import {cargaMano,Mano,DEDOS} from './mano.js';import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as T from 'three';import {MeshBVH} from 'three-mesh-bvh';import {loadTex} from './util.js';import {GUNS,ORDER,Hand,initGuns,piezas} from './guns.js';import {preparaMano,Mano,DEDOS} from './mano.js';import {cargaEquipo} from './equipo.js';import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const V=T.Vector3,D2=Math.PI/180;
 const SEM={"p": [0.0336, -0.0207, 0.0891], "q": [0.1331, 0.0165, -0.6057, 0.7843], "thumb": [-10.5, 33.6, 30.4, 11.5], "index": [-0.3, -4.8, 54.2, 27], "index2": [4.1, 11.4, 74, 38.1], "middle": [0.1, 61.7, 70.1, 38.6], "ring": [4.5, 70.3, 52.3, 20.9], "pinky": [-6.6, 68.9, 37.6, 18.9], "apoyo": {"p": [0.0826, 0.0204, -0.2167], "q": [0.3744, -0.0191, 0.9, -0.2226], "thumb": [8.1, -4.9, 8.6, 44.4], "index": [4.5, -1.1, 22.1, 5.8], "middle": [3.1, 20.9, 50.4, 6.2], "ring": [2.2, 35.8, 50.5, 17.4], "pinky": [2.9, 30.3, 50.6, 31]}, "fg": [0, 0.055, -0.28]};
 const GR={ // t: punto del gatillo; m: altura del centro del puño; r: giro de la muñeca (cabeceo, guiñada, alabeo); pulgar: dónde se apoya
- pistola:{we:[.003,.02,.05],t:[0,.0225,-.043],c:[.025,-.026,.075],r:[14,-10,-90],pu:[-.0165,.032,-.03]},
- escopeta:{we:[.003,.017,.05],t:[0,.018,-.042],c:[.025,-.035,.075],r:[14,-10,-90],pu:[-.018,.015,-.02]},
+ pistola:{we:[.003,.027,.05],t:[0,.0225,-.043],c:[.025,-.026,.075],r:[14,-10,-90],pu:[-.0165,.032,-.03]},
+ escopeta:{we:[.003,.05,.05],t:[0,.018,-.042],c:[.025,-.035,.075],r:[14,-10,-90],pu:[-.018,.015,-.02]},
  mp5:{we:[.003,.028,.047],t:[0,.026,-.038],c:[.025,-.027,.07],r:[14,-10,-90],pu:[-.018,.026,-.025]},
  ak:{we:[.003,.022,.05],t:[0,.021,-.04],c:[.025,-.03,.075],r:[14,-10,-90],pu:[-.018,.02,-.02]},
- m79:{we:[.003,.017,.05],t:[0,.02,-.039],c:[.025,-.035,.075],r:[14,-10,-90],pu:[-.018,.015,-.02]},
+ m79:{we:[.003,.06,.055],t:[0,.02,-.039],c:[.025,-.035,.075],r:[14,-10,-90],pu:[-.018,.015,-.02]},
  machete:{we:[.004,.03,.005],c:[.03,.068,.075],r:[-58,0,-90],pu:[-.014,.0,-.005],mango:1}};
 // mano de apoyo (la izquierda, calculada como derecha en el espejo)
-const AP={escopeta:[0,.027,-.35],mp5:[0,.045,-.235],ak:[0,.055,-.28],m79:[0,.03,-.2],pistola:null};
+const AP={escopeta:[0,.042,-.42],mp5:[0,.1,-.215],ak:[0,.052,-.29],m79:[0,.045,-.29],pistola:null};
 const q=new URLSearchParams(location.search),r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(1500,900);r.autoClear=false;document.body.append(r.domElement);r.toneMapping=T.ACESFilmicToneMapping;const s=new T.Scene();s.background=new T.Color('#70757c');s.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;s.environmentIntensity=1.6;
-await loadTex();await cargaMano('mano.glb');initGuns();const P=piezas(),out={},w=q.get('w')||'pistola';
+await loadTex();await cargaEquipo(r);preparaMano();initGuns();const P=piezas(),out={},w=q.get('w')||'pistola';
 function campo(w,espejo){const p=P[w],l=[p.body,p.slide,w==='m79'?null:p.mag].filter(Boolean).map(g=>{g=g.clone();for(const a of Object.keys(g.attributes))if(a!=='position')g.deleteAttribute(a);return g.index?g.toNonIndexed():g}),g=mergeGeometries(l);if(espejo){g.scale(-1,1,1);const a=g.attributes.position.array;for(let i=0;i<a.length;i+=9)for(let k=0;k<3;k++){const t=a[i+3+k];a[i+3+k]=a[i+6+k];a[i+6+k]=t}}
  const b=new MeshBVH(g),h={},tr=new T.Triangle(),n=new V(),po=g.attributes.position;return p=>{b.closestPointToPoint(p,h);const f=(b.geometry.index?b.geometry.index.getX(h.faceIndex*3):h.faceIndex*3),ix=k=>b.geometry.index?b.geometry.index.getX(h.faceIndex*3+k):f+k;tr.a.fromBufferAttribute(po,ix(0));tr.b.fromBufferAttribute(po,ix(1));tr.c.fromBufferAttribute(po,ix(2));tr.getNormal(n);const s=n.dot(new V().subVectors(p,h.point));return s<-1e-6?-h.distance:h.distance}}
 

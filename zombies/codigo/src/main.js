@@ -3,7 +3,9 @@ import {P,join,box,cyl,perfil,mat,canvasTex,clamp,lerp,rnd,pick,loadTex,TX} from
 import {World,BIOMES,px,slope,height,hueco,tope,bultos} from './world.js';
 import {Horde,TYPES,BODIES,loadBodies} from './zombies.js';
 import {GUNS,ORDER,Hand,initGuns} from './guns.js';
-import {cargaMano} from './mano.js';
+import {preparaMano} from './mano.js';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {cargaEquipo,cargaReales,REAL} from './equipo.js';
 import {coloca,dosManos,gestos,largo} from './manos.js';
 import {initAudio,cargaAudio,sfx,habla,disparo,golpes,recarga,seco,escucha,lugar,volumen,cuentaVoces,grifo,tema,traeMusica,queSuena} from './audio.js';
 const $=i=>document.getElementById(i),V3=T.Vector3,NIV=13,SPEED=2.7,BED=.82,H=Math.PI/2,VIDAS=3;
@@ -15,23 +17,14 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(72,innerWidth/innerHeight,.05,220);
 addEventListener('resize',()=>{if(renderer.xr.isPresenting)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 // ---------- carga ----------
-let hechos=0;const TOTAL=3+BODIES.length*3+BIOMES.length,tick=()=>{hechos++;$('bar').style.width=Math.min(100,hechos/TOTAL*100)+'%'};
+let hechos=0;const TOTAL=4+BODIES.length*3+BIOMES.length,tick=()=>{hechos++;$('bar').style.width=Math.min(100,hechos/TOTAL*100)+'%'};
 const world=new World(scene,renderer);
-try{await Promise.all([cargaAudio().then(tick),loadTex().then(tick),loadBodies(tick),cargaMano().then(()=>{initGuns();tick()}),...BIOMES.map((b,i)=>world.preload(i).then(tick))])}catch(e){$('av').textContent='No se ha podido cargar el juego. Recarga la página. ('+e.message+')';$('vr').textContent='Sin cargar';throw e}
+try{await Promise.all([cargaAudio().then(tick),loadTex().then(tick),loadBodies(tick),cargaReales(renderer).then(tick),cargaEquipo(renderer).then(()=>{preparaMano();initGuns();tick()}),...BIOMES.map((b,i)=>world.preload(i).then(tick))])}catch(e){$('av').textContent='No se ha podido cargar el juego. Recarga la página. ('+e.message+')';$('vr').textContent='Sin cargar';throw e}
 const horde=new Horde(scene);
 // ---------- camioneta ----------
 const truck=new T.Group();scene.add(truck);
-{const pin={c:'#566169',t:TX.chapa,s:3,m:.3,r:.5},neg={c:'#141517',r:.9},cro={c:'#9a9ea2',m:.9,r:.25},vid={c:'#0a0e11',m:.1,r:.1},Bx=(w,h,d,x,y,z,o)=>P(box(w,h,d),{x,y,z,...o});
-const cab=perfil([[1.4,.62],[2.9,.62],[2.9,1.2],[2.55,1.78],[1.62,1.8],[1.4,1.25]],1.86,.06,2),morro=perfil([[2.8,.62],[3.0,.62],[3.05,.9],[3.9,.9],[3.95,.62],[4.12,.62],[4.12,1.02],[3.95,1.17],[2.8,1.24]],1.9,.05,2);
-truck.add(new T.Mesh(join([Bx(1.92,.07,2.95,0,.785,.05,{c:'#4a4c4e',t:TX.chapa,s:1.6,m:.4,r:.55}),...[-.8,-.6,-.4,-.2,0,.2,.4,.6,.8].map(x=>Bx(.07,.025,2.9,x,.825,.05,{c:'#54575a',t:TX.chapa,s:1.6,m:.4,r:.5})),
- ...[-1,1].flatMap(k=>[P(perfil([[-1.5,.62],[-1.18,.62],[-1.05,.95],[-.35,.95],[-.22,.62],[1.42,.62],[1.42,1.2],[-1.5,1.2]],.09,.015),{...pin,x:k*.97}),Bx(.13,.05,3,k*.97,1.215,.03,neg),P(cyl(.022,.022,2.9,10),{x:k*.97,y:1.32,z:.03,rx:H,...cro}),...[-1.2,0,1.3].map(z=>P(cyl(.016,.016,.11,8),{x:k*.97,y:1.27,z,...cro})),Bx(.3,.15,1.05,k*.8,.86,.68,{c:'#2c2e30',t:TX.chapa,s:1.6})]),
- Bx(2,.56,.08,0,.93,1.5,pin),Bx(2,.05,.12,0,1.215,1.5,neg),Bx(.24,.07,.05,0,1.08,1.55,neg),Bx(.5,.13,.02,0,.76,1.55,{c:'#cfcab4',r:.5}),Bx(1.9,.13,.16,0,.56,1.62,cro),
- P(cab,pin),Bx(1.42,.36,.03,0,1.5,-1.44,{...vid,rx:-.38}),Bx(1.5,.03,.05,0,1.7,-1.54,neg),P(perfil([[1.72,1.27],[2.66,1.27],[2.46,1.7],[1.78,1.7]],1.9,.004),vid),Bx(1.6,.62,.03,0,1.5,-2.75,{...vid,rx:-.53}),P(morro,pin),...[-.8,.8].map(x=>Bx(.02,.02,1.1,x,1.2,-3.4,neg)),
- Bx(1.4,.24,.05,0,.92,-4.13,neg),...[-.4,-.15,.1,.35].map(x=>Bx(.02,.22,.06,x,.92,-4.14,cro)),Bx(2,.18,.18,0,.58,-4.2,cro),P(cyl(.035,.035,1.7,10),{y:.95,z:-4.3,rz:H,...neg}),...[-.6,.6].map(x=>P(cyl(.035,.035,.5,10),{x,y:.76,z:-4.3,...neg})),...[-.76,.76].map(x=>P(cyl(.12,.12,.05,16),{x,y:.94,z:-4.13,rx:H,c:'#fff0c8',k:6})),...[-.9,.9].map(x=>Bx(.12,.24,.03,x,1.0,1.545,{c:'#c01408',k:1.6})),
- Bx(1.5,.05,.06,0,1.86,-1.72,neg),...[-.6,-.2,.2,.6].map(x=>P(cyl(.085,.085,.1,14),{x,y:1.95,z:-1.76,rx:H,...neg})),...[-.6,-.2,.2,.6].map(x=>P(cyl(.07,.07,.02,14),{x,y:1.95,z:-1.82,rx:H,c:'#fff0c8',k:6})),P(perfil([[1.36,.8],[1.4,1.86],[1.46,1.86],[1.46,.8]],.05,.01),{x:-.82,...neg}),P(perfil([[1.36,.8],[1.4,1.86],[1.46,1.86],[1.46,.8]],.05,.01),{x:.82,...neg}),
- ...[-1.06,1.06].map(x=>Bx(.16,.2,.09,x,1.42,-2.55,neg)),Bx(1.1,.18,5.2,0,.52,-1.3,neg),...[[-.97,-3.42],[.97,-3.42]].map(([x,z])=>Bx(.06,.1,1.06,x,.97,z,neg)),
- // lo que va en la caja: munición, bidón, rueda de repuesto
- Bx(.46,.24,.26,.66,.97,-1.18,{c:'#46502f',t:TX.chapa,s:1.2,r:.6}),Bx(.48,.05,.28,.66,1.1,-1.18,{c:'#3a4428',r:.6}),Bx(.4,.18,.24,.68,1.21,-1.17,{c:'#514a35',t:TX.chapa,s:1}),Bx(.18,.44,.34,-.76,1.05,-1.12,{c:'#6a1f17',t:TX.chapa,s:1.4,r:.5}),Bx(.05,.04,.2,-.76,1.29,-1.12,neg),P(new T.TorusGeometry(.25,.1,10,22),{x:-.3,y:.95,z:-1.12,rx:H,...neg,liso:1})]),mat('Standard')));}
+truck.add(new T.Mesh(REAL.camion.g.camion,REAL.camion.m),new T.Mesh(REAL.carga.g.carga,REAL.carga.m));
+{const disco=(r,x,y,z)=>new T.CircleGeometry(r,20).rotateY(Math.PI).translate(x,y,z);truck.add(new T.Mesh(mergeGeometries([...[-.6,-.2,.2,.6].map(x=>disco(.074,x,2.02,-1.499)),...[-.72,.72].map(x=>disco(.1,x,.93,-4.193))]),new T.MeshBasicMaterial({color:new T.Color(6,5,3.4)})))}
 const wheels=[];{const wm=mat('Standard'),wg=join([P(cyl(.42,.42,.27,22),{rz:H,c:'#0d0d0e',r:.95}),...Array.from({length:22},(_,i)=>P(box(.28,.03,.06),{y:Math.cos(i/22*6.283)*.42,z:Math.sin(i/22*6.283)*.42,rx:i/22*6.283,c:'#0d0d0e',r:.95})),P(cyl(.24,.24,.28,14),{rz:H,c:'#7d8083',m:.8,r:.35}),P(cyl(.07,.07,.3,8),{rz:H,c:'#33363a',m:.6})]);
 for(const[x,z]of[[-.94,.7],[.94,.7],[-.94,-3.42],[.94,-3.42]]){const w=new T.Mesh(wg,wm);w.position.set(x,.42,z);truck.add(w);wheels.push(w)}}
 const lamp=new T.SpotLight('#ffe9bd',60,48,.55,.7,1.25);lamp.position.set(0,1.95,-1.9);lamp.target.position.set(0,.4,-16);truck.add(lamp,lamp.target);
@@ -40,7 +33,7 @@ const rig=new T.Group();rig.position.y=BED;truck.add(rig);rig.add(camera);camera
 // velo sobre la vista: salpicaduras de sangre por el lado del golpe, latido con poca vida y fundidos
 const veil=new T.Mesh(new T.PlaneGeometry(3,3),new T.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,uniforms:{r:{value:0},k:{value:0},low:{value:0},dir:{value:new T.Vector2(0,-1)},seed:{value:0},bil:{value:0}},vertexShader:'varying vec2 u;void main(){u=(uv*2.-1.)*2.3;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
 fragmentShader:`varying vec2 u;uniform float r,k,low,seed,bil;uniform vec2 dir;vec2 h2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5);}
-float sp(vec2 p,float th){vec2 c=floor(p);float m=0.;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++){vec2 g=c+vec2(i,j),o=h2(g+seed);float rad=(.12+.5*o.x*o.x)*smoothstep(th,th+.2,o.y);if(rad<.02)continue;vec2 q=p-g-o;q.y*=q.y>0.?.55:1.;m=max(m,smoothstep(rad,rad*.72,length(q)*(1.+.16*sin(atan(q.y,q.x)*3.+o.x*40.)+.09*sin(atan(q.y,q.x)*8.+o.y*60.))));}return m;}
+float sp(vec2 p,float th){vec2 c=floor(p);float m=0.;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++){vec2 g=c+vec2(i,j),o=h2(g+seed);float rad=(.12+.5*o.x*o.x)*smoothstep(th,th+.2,o.y);if(rad<.02)continue;vec2 q=p-g-o;q.y*=q.y>0.?.55:1.;m=max(m,smoothstep(rad,rad*.72,length(q)*(1.+.07*sin(atan(q.y,q.x)*2.+o.x*40.)+.05*sin(atan(q.y,q.x)*5.+o.y*60.))));}return m;}
 void main(){float e=length(u),s=.5+.5*dot(u/max(e,.001),dir),z=r*smoothstep(.18,1.1,e)*mix(.25,1.25,s*s);float b=0.;if(r>.01)b=max(sp(u*3.2,1.-z*.95),sp(u*7.+3.,1.-z*.8))*min(1.,r*2.2);float v=smoothstep(.35,1.35,e)*max(low,r*.6);vec3 c=mix(vec3(.2,.004,.004),vec3(.16,.2,.01),bil);float a=max(v*.75,b*.9);gl_FragColor=vec4(mix(c*(.7+.5*b),vec3(0.),k),max(a,k));}`}));veil.position.z=-.5;veil.renderOrder=999;veil.frustumCulled=false;camera.add(veil);
 // ---------- partículas ----------
 const M4=new T.Matrix4(),Q=new T.Quaternion(),S3=new V3(),A=new V3(),B=new V3(),D=new V3(),E=new V3(),UP=new V3(0,1,0);
@@ -72,7 +65,7 @@ function casquillo(h){h.kickG.updateWorldMatrix(true,false);A.set(.02,.07,-.05).
 // ---------- paneles ----------
 const F='"Arial Narrow",Impact,system-ui,sans-serif',INK='#f6ead8',RED='#c8321f',GOLD='#ffbe5c';
 const mkPanel=(w,h,cw,ch,parent,x,y,z,rx=0)=>{const t=canvasTex(cw,ch),m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t,transparent:true,fog:false,depthWrite:false,toneMapped:false}));m.position.set(x,y,z);m.rotation.x=rx;m.renderOrder=5;parent.add(m);m.tex=t;m.ctx=t.ctx;return m};
-const hud=mkPanel(1.05,.2625,960,240,truck,0,1.8,-1.42,-.35),menu=mkPanel(2.7,1.8,1200,800,truck,0,BED+1.72,-2.7),ban=mkPanel(2.6,.5,1024,196,truck,0,BED+2.35,-4.2);ban.visible=false;ban.material.opacity=0;
+const hud=mkPanel(1.0,.25,960,240,truck,0,1.715,-1.315,-.25),menu=mkPanel(2.7,1.8,1200,800,truck,0,BED+1.72,-2.7),ban=mkPanel(2.6,.5,1024,196,truck,0,BED+2.35,-4.2);ban.visible=false;ban.material.opacity=0;
 let banT=0;function banner(t,sub=''){const x=ban.ctx;x.clearRect(0,0,1024,196);x.textAlign='center';x.lineWidth=12;x.strokeStyle='#120d14';x.font='900 92px '+F;x.strokeText(t,512,92);x.fillStyle=GOLD;x.fillText(t,512,92);x.font='700 44px '+F;x.strokeText(sub,512,162);x.fillStyle=INK;x.fillText(sub,512,162);ban.tex.needsUpdate=true;ban.visible=true;banT=3.2}
 const nf=n=>Math.round(n).toLocaleString('es-ES',{useGrouping:'always'});
 let hudKey='';
@@ -196,15 +189,19 @@ function buzz(side,v,ms){for(const a of vias(src[side]?.gamepad))try{const r=a.p
 // lista de pulsos [fuerza, ms, retraso]; un tiro nuevo sustituye a lo que quedara del anterior
 const cola={left:[],right:[]};function vibra(side,l,k=1){cola[side].forEach(clearTimeout);cola[side]=[];for(const[v,ms,en]of l)if(en)cola[side].push(setTimeout(buzz,en,side,v*k,ms));else buzz(side,v*k,ms)}
 for(let i=0;i<2;i++){const c=renderer.xr.getController(i),gr=renderer.xr.getControllerGrip(i),hn=renderer.xr.getHand(i);rig.add(c,gr,hn);let h=null;
- c.addEventListener('connected',e=>{const s=e.data.handedness==='left'?'left':'right';h=hands[s];src[s]=e.data;Object.assign(h,{btn:[],ray:c,grip:gr,hand:hn,pad:e.data.gamepad,sin:!!e.data.hand,nuevo:true,trig:false,dedo:false,dos:false,apoya:null,on:true});h.otra.manga.scale.z=1;rig.add(h.g)});
+ c.addEventListener('connected',e=>{const s=e.data.handedness==='left'?'left':'right';h=hands[s];src[s]=e.data;Object.assign(h,{btn:[],ray:c,grip:gr,hand:hn,pad:e.data.gamepad,sin:!!e.data.hand,nuevo:true,trig:false,dedo:false,dos:false,apoya:null,on:true});rig.add(h.g)});
  c.addEventListener('disconnected',()=>{if(h){h.on=h.trig=h.dos=false;const o=hands[h.side==='left'?'right':'left'];if(o.apoya===h)o.apoya=null;if(h.apoya)h.apoya.dos=false;h.apoya=null;src[h.side]=null;h.g.removeFromParent()}h=null});
  c.addEventListener('selectstart',()=>{if(h)aprieta(h)});c.addEventListener('selectend',()=>{if(h&&!h.dedo)h.trig=false})}
 // apretar el gatillo; sin mandos llega por dos caminos (dedo índice o pellizco) y solo cuenta el primero
 function aprieta(h){const t=performance.now();if(h.sin&&t-(h.ap||0)<220)return;h.ap=t;h.trig=h.edge=true;h.dry=false}
 // cada fotograma: arma en la mano real, segunda mano en el guardamanos y gestos sin mandos
+// codo probable: hombros bajo la cabeza, brazo de 28 cm y antebrazo de 27, con el codo cayendo hacia abajo y hacia fuera
+const cH=new V3(),cW=new V3(),cD=new V3(),cP=new V3(),cQ=new T.Quaternion(),cF=new V3();
+function codo(m,k){camera.getWorldPosition(cH);camera.getWorldDirection(cF);cF.y=0;cF.normalize();cP.set(-cF.z,0,cF.x);cH.addScaledVector(cP,k*.19).addScaledVector(cF,-.04);cH.y-=.24;m.b.wrist.getWorldPosition(cW);cD.copy(cW).sub(cH);const d=Math.min(.54,Math.max(.12,cD.length())),x=(.28*.28-.27*.27+d*d)/(2*d),y=Math.sqrt(Math.max(0,.0784-x*x));cD.normalize();cP.multiplyScalar(k*.45).addScaledVector(cF,-.15);cP.y=-1;cP.addScaledVector(cD,-cP.dot(cD)).normalize();return cH.addScaledVector(cD,x).addScaledVector(cP,y)}
 function siguen(dt){const{right:a,left:b}=hands;for(const h of[a,b])if(h.on){const ok=coloca(h,dt,save[h.sin?'angM':'ang']||0);h.perdida=!ok;if(ok&&h.sin&&!h.apoya){const s=gestos(h,dt,camera,h===a?b:a);if(s.tira&&performance.now()-(h.ap||0)>220)aprieta(h);else if(s.tira)h.trig=true;if(s.suelta)h.trig=false;if(g.mode==='play'){if(s.recarga)reload(h);if(s.cambia)cycle(h,1)}}}
  const lib=g.mode==='play'||g.mode==='pausa'||g.mode==='menu';for(const[h,o]of a.dos||!b.dos?[[a,b],[b,a]]:[[b,a],[a,b]])if(h.on&&o.on&&!h.perdida){if(dosManos(h,o,dt,lib&&!menu.visible&&!o.perdida)){buzz(o.side,.4,40);sfx('clic')}}else if(h.dos){h.dos=false;if(o.apoya===h)o.apoya=null}
  for(const h of[a,b])if(h.on)h.g.visible=!h.perdida&&!h.apoya;
+ for(const h of[a,b])if(h.on&&h.g.visible){h.mano.codo(codo(h.mano,h.side==='left'?-1:1));if(h.dos)h.otra.codo(codo(h.otra,h.side==='left'?1:-1))}
  // manos arriba un segundo: pausa
  if(g.mode==='play'&&a.on&&b.on&&a.sin&&b.sin&&!a.perdida&&!b.perdida&&a.alto&&b.alto){if((arriba+=dt)>.9){arriba=0;pause()}}else arriba=0}
 let arriba=0;
@@ -217,7 +214,7 @@ const mv=e=>{mouse.x=e.clientX/innerWidth*2-1;mouse.y=1-e.clientY/innerHeight*2}
 cv.addEventListener('wheel',e=>desk()&&g.mode==='play'&&cycle(hands.right,e.deltaY>0?1:-1),{passive:true});
 addEventListener('keydown',e=>{if(!desk())return;const h=hands.right;if(e.code==='KeyR')reload(h);else if(e.code==='Escape'||e.code==='KeyP')g.mode==='play'?pause():g.mode==='pausa'&&resume();else if(/^Digit[1-6]$/.test(e.code)&&g.mode==='play'){const w=ORDER[e.code[5]-1];if(GUNS[w].lvl<=g.n&&w!==h.w){h.set(w);sfx('clic')}}});
 function deskView(dt){const inGame=g.mode==='play';const dz=v=>Math.sign(v)*Math.max(0,Math.abs(v)-.12);yaw=inGame?yaw-dz(mouse.x)*Math.abs(dz(mouse.x))*3.4*dt:lerp(yaw,0,1-Math.exp(-dt*6));camera.position.set(0,1.62,.1);camera.rotation.set(inGame?mouse.y*.35-.06:0,yaw,0,'YXZ');camera.updateMatrixWorld(true);
- ray.setFromCamera(mouse,camera);aim.o.copy(ray.ray.origin);aim.d.copy(ray.ray.direction);const h=hands.right;if(h.g.parent!==camera)camera.add(h.g);h.on=true;h.dos=largo(h.w);h.apoya=null;h.otra.manga.scale.z=2.2;hands.left.on=false;hands.left.g.removeFromParent();h.swing=Math.max(0,(h.swing||0)-dt*4);
+ ray.setFromCamera(mouse,camera);aim.o.copy(ray.ray.origin);aim.d.copy(ray.ray.direction);const h=hands.right;if(h.g.parent!==camera)camera.add(h.g);h.on=true;h.dos=largo(h.w);h.apoya=null;hands.left.on=false;hands.left.g.removeFromParent();h.swing=Math.max(0,(h.swing||0)-dt*4);
  h.label.scale.setScalar(.6);h.label.position.x=-.05;h.g.position.set(.17-(h.swing||0)*.25,h.G.melee?-.2:-.17,h.G.mag>17||h.G.pel>1||h.G.nade?-.33:-.4);const k=cast(aim.o,aim.d);camera.worldToLocal(A.copy(aim.o).addScaledVector(aim.d,k?Math.max(k.t,2):40));B.copy(A).sub(h.g.position);h.g.rotation.set(Math.atan2(B.y-h.muz.y,Math.hypot(B.x,B.z))-(h.swing||0)*1.2+(h.G.melee?.7:0),Math.atan2(-B.x,-B.z),0,'YXZ');h.g.visible=g.mode==='play'}
 let yaw=0;
 // ---------- menú apuntando ----------
